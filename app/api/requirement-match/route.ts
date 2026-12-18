@@ -19,7 +19,7 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function scoreAndMatch(requirement: Requirement, property: FirebaseFirestore.DocumentData) {
+function scoreAndMatch(requirement: Requirement, property: Record<string, any>) {
   const area = text(requirement.area).toLowerCase();
   const city = text(requirement.city).toLowerCase();
   const propertyArea = text(property.area).toLowerCase();
