@@ -76,13 +76,29 @@ export async function POST(request: NextRequest) {
     });
     if (!response.ok) {
       const detail = await response.text();
-      console.error("Groq listing description error:", detail.slice(0, 500));
-      return NextResponse.json({ error: "Groq could not generate the listing. Please try again." }, { status: 502 });
+      let providerMessage = "Unknown Groq API error";
+      try {
+        const parsedError = JSON.parse(detail);
+        providerMessage = parsedError?.error?.message || parsedError?.message || providerMessage;
+      } catch {}
+      console.error("Groq listing description error:", response.status, detail.slice(0, 1000));
+      return NextResponse.json({
+        error: "Groq API error (" + response.status + "): " + String(providerMessage).slice(0, 350)
+      }, { status: 502 });
     }
     const data = await response.json();
     const raw = data.choices?.[0]?.message?.content;
-    if (typeof raw !== "string" || !raw) return NextResponse.json({ error: "AI returned an empty listing." }, { status: 502 });
-    const parsed = JSON.parse(raw);
+    if (typeof raw !== "string" || !raw) {
+      console.error("Groq listing response contained no message content:", JSON.stringify(data).slice(0, 1000));
+      return NextResponse.json({ error: "Groq returned an empty response. Check the server terminal for details." }, { status: 502 });
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      console.error("Groq listing response was not valid JSON:", raw.slice(0, 1000));
+      return NextResponse.json({ error: "Groq returned an invalid listing format. Please try again." }, { status: 502 });
+    }
     const generatedTitle = typeof parsed.title === "string" ? parsed.title.trim().slice(0, 120) : "";
     const generatedDescription = typeof parsed.description === "string" ? parsed.description.trim().slice(0, 1200) : "";
     if (!generatedTitle || !generatedDescription) return NextResponse.json({ error: "AI did not return a complete listing." }, { status: 502 });
