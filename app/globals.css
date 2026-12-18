@@ -16,3 +16,6 @@
 
 /* Tenant-landlord compatibility indicator */
 .landlord-fit{margin-top:8px;padding:9px 10px;border:1px solid #e5ebe7;border-radius:9px;background:#fbfdfb}.landlord-fit>div{display:flex;align-items:center;justify-content:space-between;gap:8px}.landlord-fit b{font-size:11px;color:#33443a}.landlord-fit strong{font-size:13px;color:#26734d}.landlord-fit small,.landlord-fit em{display:block;margin-top:4px;font-size:10px;line-height:1.4;color:#66756b;font-style:normal}
+
+/* Listing safety screening results */
+.listing-screen-result{margin-top:10px;padding:12px;border:1px solid #e5e9e6;border-radius:9px;background:#fbfcfb;color:#39483e;font-size:12px}.listing-screen-result>b{font-size:12px;letter-spacing:.02em}.listing-screen-result p{margin:6px 0;color:#657268;line-height:1.5}.listing-screen-result ul{margin:6px 0 0;padding-left:18px}.listing-screen-result li{margin:4px 0;line-height:1.4}
