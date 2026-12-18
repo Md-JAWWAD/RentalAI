@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminAuth, adminDb, FieldValue } from "@/lib/firebase-admin";
+import { FieldValue, getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
 
 export const runtime = "nodejs";
 
@@ -36,6 +36,9 @@ export async function POST(request: NextRequest) {
     if (!idToken) {
       return NextResponse.json({ error: "Please sign in to publish a property." }, { status: 401 });
     }
+
+    const adminAuth = getAdminAuth();
+    const adminDb = getAdminDb();
 
     let decodedToken;
     try {
@@ -80,8 +83,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "The property creation timestamp is missing. Please try again." }, { status: 409 });
     }
 
-    // This demo scans saved requirements in Firestore. For a large production dataset,
-    // add indexed filters/pagination or move matching to a trusted background worker.
+    // Suitable for this demo. A production dataset should use indexed queries and pagination.
     const requirementsSnapshot = await adminDb.collection("requirements").get();
     let checked = 0;
     let matched = 0;
@@ -93,7 +95,6 @@ export async function POST(request: NextRequest) {
       if (!tenantId || tenantId === decodedToken.uid) continue;
 
       const requirementTime = timestampMillis(requirement.createdAt);
-      // Only notify for requirements that existed before this new listing.
       if (requirementTime && propertyTime <= requirementTime) continue;
 
       checked += 1;
@@ -142,7 +143,6 @@ export async function POST(request: NextRequest) {
       }
 
       matched += 1;
-
       const weightedChecks = [
         { active: !!area, ok: areaOk, weight: 25 },
         { active: !!city, ok: cityOk, weight: 5 },
@@ -173,9 +173,10 @@ export async function POST(request: NextRequest) {
         const existingNotification = await transaction.get(notificationRef);
         if (existingNotification.exists) return false;
 
+        const storedPropertyId = property.id ?? (Number(propertyId) || propertyId);
         transaction.create(notificationRef, {
           type: "property_match",
-          propertyId: property.id ?? Number(propertyId) || propertyId,
+          propertyId: storedPropertyId,
           propertyTitle: text(property.title),
           area: text(property.area),
           rent,
