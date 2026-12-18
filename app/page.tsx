@@ -59,6 +59,9 @@ export default function Page() {
   const [type, setType] = useState("Any");
   const [sort, setSort] = useState("match");
   const [voiceStatus, setVoiceStatus] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiSummary, setAiSummary] = useState("");
+  const [aiFacilities, setAiFacilities] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [meetings, setMeetings] = useState<any[]>([]);
@@ -148,12 +151,13 @@ export default function Page() {
     list = list.filter(p => p.rent <= Number(maxRent || 999999999));
     if (beds !== "Any") list = list.filter(p => p.beds >= Number(beds));
     if (type !== "Any") list = list.filter(p => p.type === type);
-    list = list.map(p => ({ ...p, match: Math.min(99, Math.round(72 + (p.verified ? 8 : 0) + ((p.ownerRating || 4) - 4) * 8 + (p.rent <= Number(maxRent) * .85 ? 8 : 0) + (p.beds === Number(beds) ? 4 : 0))) }));
+    if (aiFacilities.length) list = list.filter(p => aiFacilities.every(f => (p.facilities || []).some(x => x.toLowerCase().includes(f.toLowerCase()))));
+    list = list.map(p => ({ ...p, match: Math.min(99, Math.round(65 + (p.verified ? 8 : 0) + ((p.ownerRating || 4) - 4) * 8 + (p.rent <= Number(maxRent) * .85 ? 8 : 0) + (beds !== "Any" && p.beds === Number(beds) ? 5 : 0) + aiFacilities.filter(f => (p.facilities || []).some(x => x.toLowerCase().includes(f.toLowerCase()))).length * 4)) }));
     if (sort === "rent-low") list.sort((a,b) => a.rent-b.rent);
     else if (sort === "rent-high") list.sort((a,b) => b.rent-a.rent);
     else list.sort((a,b) => (b.match || 0)-(a.match || 0));
     return list;
-  }, [properties, queryText, location, maxRent, beds, type, sort]);
+  }, [properties, queryText, location, maxRent, beds, type, sort, aiFacilities]);
 
   const toggleSave = async (id: number) => {
     if (!currentUser) return;
@@ -163,12 +167,45 @@ export default function Page() {
     catch (e: any) { flash("Could not update saved properties: " + e.message); }
   };
 
+  const runAiSearch = async (spokenOrTyped?: string) => {
+    const searchText = (spokenOrTyped ?? queryText).trim();
+    if (!currentUser) { flash("Please sign in to use AI search."); return; }
+    if (!searchText) { flash("Describe the home you are looking for first."); return; }
+    setAiBusy(true);
+    setAiSummary("");
+    try {
+      const token = await currentUser.getIdToken();
+      const response = await fetch("/api/ai-search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ query: searchText }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "AI search failed.");
+      const f = data.filters;
+      setQueryText("");
+      setLocation(f.area || "");
+      if (f.maxRent) setMaxRent(String(f.maxRent));
+      else if (f.minRent) setMaxRent("200000");
+      if (f.bedrooms) setBeds(String(f.bedrooms));
+      if (f.propertyType) setType(f.propertyType);
+      setAiFacilities(f.facilities || []);
+      setAiSummary(`AI understood: ${[f.area, f.bedrooms ? f.bedrooms + " bedrooms" : "", f.maxRent ? "up to " + money(f.maxRent) : "", f.propertyType, ...(f.facilities || [])].filter(Boolean).join(" • ") || "general rental preferences"}`);
+      setVoiceStatus("AI search filters applied. Results are ranked using listing data.");
+      setScreen("search");
+    } catch (error: any) {
+      flash(error.message || "Could not run AI search.");
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
   const startVoice = () => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) { setVoiceStatus("Voice search is not supported in this browser. Try Chrome or use text search."); return; }
     const recognition = new SpeechRecognition(); recognition.lang = "en-PK"; recognition.interimResults = false;
     recognition.onstart = () => setVoiceStatus("Listening… describe your rental requirements.");
-    recognition.onresult = (event: any) => { const text = event.results[0][0].transcript; setQueryText(text); const match = text.match(/(?:under|below|within|maximum|max)\s*(?:rs\.?|pkr)?\s*([\d,]+)/i); if (match) setMaxRent(match[1].replace(/,/g, "")); const bedMatch = text.match(/(\d+)\s*(?:bed|bedroom)/i); if (bedMatch) setBeds(bedMatch[1]); setVoiceStatus(`Heard: "${text}"`); setScreen("search"); };
+    recognition.onresult = (event: any) => { const spoken = event.results[0][0].transcript; setQueryText(spoken); setVoiceStatus(`Heard: "${spoken}" • interpreting with AI…`); setScreen("search"); void runAiSearch(spoken); };
     recognition.onerror = () => setVoiceStatus("Voice input could not be captured. Please try again or type your search."); recognition.start();
   };
 
@@ -336,7 +373,7 @@ const updateTransaction = async (id: string) => {
         <header className="topbar"><div className="mobile-brand"><div className="brand-mark"><Home size={18}/></div><b>Rental<span>AI</span></b></div><div className="breadcrumb">Workspace <span>/</span> {navItems.find(n => n.id === screen)?.label || (selected ? "Property details" : "Dashboard")}</div><div className="top-actions"><span className="demo-pill"><span/> Firebase demo</span><button className="icon-button" aria-label="Notifications" onClick={() => flash("You are all caught up.")}><Bell size={18}/></button><div className="avatar small">{(profile?.name || "U").slice(0,2).toUpperCase()}</div></div></header>
         <div className="content">
           {notice && <div className="toast"><CheckCircle2 size={17}/>{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
-          {selected ? <PropertyDetail property={selected} saved={saved.includes(selected.id)} onSave={() => toggleSave(selected.id)} onBack={() => setSelected(null)} onMeeting={() => requestMeeting(selected)} /> : screen === "home" ? <HomeScreen properties={properties} saved={saved} onSearch={goSearch} onVoice={startVoice} voiceStatus={voiceStatus} onSelect={setSelected} onSave={toggleSave}/> : screen === "search" ? <SearchScreen properties={filtered} query={queryText} setQuery={setQueryText} location={location} setLocation={setLocation} maxRent={maxRent} setMaxRent={setMaxRent} beds={beds} setBeds={setBeds} type={type} setType={setType} sort={sort} setSort={setSort} saved={saved} onSave={toggleSave} onSelect={setSelected} onVoice={startVoice} voiceStatus={voiceStatus} onSaveRequirement={saveRequirement}/> : screen === "landlord" && (profile?.role === "landlord" || profile?.role === "admin") ? <LandlordScreen properties={properties.filter(p => p.ownerId === currentUser.uid)} meetings={meetings.filter(m => m.ownerId === currentUser.uid)} onAdd={() => setShowAdd(true)} onToggle={updateAvailability} onMeeting={updateMeeting}/> : screen === "tenant" ? <TenantScreen bookings={bookings.filter(b => b.tenantId === currentUser.uid)} savedProperties={savedProperties} propertyById={propertyById} onSelect={setSelected} onRemoveSave={toggleSave} review={review} setReview={setReview} rating={rating} setRating={setRating} onReview={onReview} onPayment={onPayment}/> : profile?.role === "admin" ? <AdminScreen properties={properties} setProperties={(updater:any) => { const next = typeof updater === "function" ? updater(properties) : updater; next.forEach((p:any) => { const old = properties.find(x => x.id === p.id); if (old && old.verified !== p.verified) updateDoc(doc(db,"properties",String(p.id)),{verified:p.verified}).catch((e:any)=>flash(e.message)); }); }} complaints={complaints} onComplaint={updateComplaint} transactions={transactions} onRefund={updateTransaction}/> : <div className="panel"><h2>Admin access required</h2><p>This area is available to accounts with the admin role. For the demo, change your user role to <code>admin</code> in the Firebase Console users collection.</p></div>}
+          {selected ? <PropertyDetail property={selected} saved={saved.includes(selected.id)} onSave={() => toggleSave(selected.id)} onBack={() => setSelected(null)} onMeeting={() => requestMeeting(selected)} /> : screen === "home" ? <HomeScreen properties={properties} saved={saved} onSearch={goSearch} onVoice={startVoice} voiceStatus={voiceStatus} onSelect={setSelected} onSave={toggleSave}/> : screen === "search" ? <SearchScreen properties={filtered} query={queryText} setQuery={setQueryText} location={location} setLocation={setLocation} maxRent={maxRent} setMaxRent={setMaxRent} beds={beds} setBeds={setBeds} type={type} setType={setType} sort={sort} setSort={setSort} saved={saved} onSave={toggleSave} onSelect={setSelected} onVoice={startVoice} voiceStatus={voiceStatus} onSaveRequirement={saveRequirement} onAiSearch={runAiSearch} aiBusy={aiBusy} aiSummary={aiSummary}/> : screen === "landlord" && (profile?.role === "landlord" || profile?.role === "admin") ? <LandlordScreen properties={properties.filter(p => p.ownerId === currentUser.uid)} meetings={meetings.filter(m => m.ownerId === currentUser.uid)} onAdd={() => setShowAdd(true)} onToggle={updateAvailability} onMeeting={updateMeeting}/> : screen === "tenant" ? <TenantScreen bookings={bookings.filter(b => b.tenantId === currentUser.uid)} savedProperties={savedProperties} propertyById={propertyById} onSelect={setSelected} onRemoveSave={toggleSave} review={review} setReview={setReview} rating={rating} setRating={setRating} onReview={onReview} onPayment={onPayment}/> : profile?.role === "admin" ? <AdminScreen properties={properties} setProperties={(updater:any) => { const next = typeof updater === "function" ? updater(properties) : updater; next.forEach((p:any) => { const old = properties.find(x => x.id === p.id); if (old && old.verified !== p.verified) updateDoc(doc(db,"properties",String(p.id)),{verified:p.verified}).catch((e:any)=>flash(e.message)); }); }} complaints={complaints} onComplaint={updateComplaint} transactions={transactions} onRefund={updateTransaction}/> : <div className="panel"><h2>Admin access required</h2><p>This area is available to accounts with the admin role. For the demo, change your user role to <code>admin</code> in the Firebase Console users collection.</p></div>}
         </div>
       </section>
       {showAdd && <div className="modal-backdrop" onClick={() => setShowAdd(false)}><div className="modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><h2>Add a property</h2><p>Create a listing saved to Firebase Firestore.</p></div><button className="icon-button" onClick={() => setShowAdd(false)}><X/></button></div><form className="form-grid" onSubmit={createListing}>
@@ -393,7 +430,7 @@ function HomeScreen({properties,saved,onSearch,onVoice,voiceStatus,onSelect,onSa
   </>;
 }
 function SearchScreen(props:any) {
-  const {properties,query,setQuery,location,setLocation,maxRent,setMaxRent,beds,setBeds,type,setType,sort,setSort,saved,onSave,onSelect,onVoice,voiceStatus,onSaveRequirement}=props;
+  const {properties,query,setQuery,location,setLocation,maxRent,setMaxRent,beds,setBeds,type,setType,sort,setSort,saved,onSave,onSelect,onVoice,voiceStatus,onSaveRequirement,onAiSearch,aiBusy,aiSummary}=props;
   return <>
     <SectionHeading eyebrow="PROPERTY DISCOVERY" title="Find your next home" description="Filter available listings and compare your best-fit recommendations."/>
     <div className="search-layout">
@@ -403,11 +440,13 @@ function SearchScreen(props:any) {
         <label>Maximum monthly rent <strong>{money(Number(maxRent)||0)}</strong><input type="range" min="20000" max="200000" step="5000" value={maxRent} onChange={e=>setMaxRent(e.target.value)}/></label>
         <label>Bedrooms<select value={beds} onChange={e=>setBeds(e.target.value)}><option>Any</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
         <label>Property type<select value={type} onChange={e=>setType(e.target.value)}><option>Any</option><option>Apartment</option><option>House</option><option>Portion</option></select></label>
+        <button className="btn btn-primary full-btn" onClick={()=>onAiSearch()} disabled={aiBusy}><Sparkles size={16}/> {aiBusy ? "Understanding..." : "AI search"}</button>
         <button className="btn btn-outline full-btn" onClick={onVoice}><Mic size={16}/> Search by voice</button>
+        {aiSummary && <small className="muted">{aiSummary}</small>}
         {voiceStatus && <small className="muted">{voiceStatus}</small>}
         <button className="btn btn-outline full-btn" onClick={onSaveRequirement}><FileText size={15}/> Save these requirements</button>
       </aside>
-      <div className="results-area"><div className="results-toolbar"><div><b>{properties.length} homes found</b><small>AI-style demo ranking based on your filters</small></div><select value={sort} onChange={e=>setSort(e.target.value)}><option value="match">Best match</option><option value="rent-low">Rent: low to high</option><option value="rent-high">Rent: high to low</option></select></div>
+      <div className="results-area"><div className="results-toolbar"><div><b>{properties.length} homes found</b><small>Match scores use listing details, verified status and owner ratings</small></div><select value={sort} onChange={e=>setSort(e.target.value)}><option value="match">Best match</option><option value="rent-low">Rent: low to high</option><option value="rent-high">Rent: high to low</option></select></div>
         {properties.length ? <div className="property-grid">{properties.map((p:any)=><PropertyCard key={p.id} p={p} saved={saved.includes(p.id)} onSave={()=>onSave(p.id)} onSelect={()=>onSelect(p)}/>)}</div> : <div className="empty-state"><Search size={28}/><h3>No properties found</h3><p>Try increasing your budget or changing the filters.</p></div>}
       </div>
     </div>
