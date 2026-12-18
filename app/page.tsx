@@ -393,8 +393,35 @@ export default function Page() {
     e.preventDefault(); if (!currentUser) return;
     const id = Date.now();
     const p: Property = { id, title: newListing.title || "New rental listing", area: newListing.area || "Karachi", city: "Karachi", neighborhood: newListing.area || "Karachi", rent: Number(newListing.rent) || 50000, beds: Number(newListing.beds), baths: Number(newListing.baths), size: Number(newListing.size), type: newListing.type, quality: "Standard", facilities: newListing.facilities.split(",").map(x => x.trim()).filter(Boolean), image: "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1200", video: "https://www.youtube.com/embed/ScMzIvxBSi4", owner: currentUser.displayName || "RentalAI Landlord", ownerId: currentUser.uid, ownerRating: 5, verified: false, available: true, description: newListing.description || "Newly added demo listing.", ...(listingScreen ? {riskLevel:listingScreen.riskLevel as "low"|"medium"|"high",riskFlags:listingScreen.flags,riskSummary:listingScreen.summary} : {}) };
-    try { await setDoc(doc(db, "properties", String(id)), { ...p, createdAt: serverTimestamp() }); setNewListing({ title: "", area: "", rent: "", beds: "2", baths: "2", size: "120", type: "Apartment", facilities: "", description: "" }); setListingScreen(null); setShowAdd(false); flash("Property saved to Firebase."); }
-    catch (err: any) { flash("Could not save property: " + err.message); }
+    try {
+      // Save the listing first. A matching failure must never undo a successful publication.
+      await setDoc(doc(db, "properties", String(id)), { ...p, createdAt: serverTimestamp() });
+      setNewListing({ title: "", area: "", rent: "", beds: "2", baths: "2", size: "120", type: "Apartment", facilities: "", description: "" });
+      setListingScreen(null);
+      setShowAdd(false);
+
+      try {
+        const token = await currentUser.getIdToken();
+        const matchResponse = await fetch("/api/property-match", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ propertyId: String(id) }),
+        });
+        const matchData = await matchResponse.json();
+        if (!matchResponse.ok) {
+          throw new Error(matchData.error || "Tenant matching could not be completed.");
+        }
+        flash(`Property published. Checked ${matchData.checked} requirements and created ${matchData.created} tenant notification(s).`);
+      } catch (matchError: any) {
+        console.error("Server-side property matching failed:", matchError);
+        flash("Property published successfully, but tenant match alerts could not be generated. Check Firebase Admin configuration.");
+      }
+    } catch (err: any) {
+      flash("Could not save property: " + err.message);
+    }
   };
 
   const requestMeeting = async (p: Property) => {
