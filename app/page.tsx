@@ -15,7 +15,7 @@ import {
 } from "firebase/auth";
 import {
   addDoc, arrayRemove, arrayUnion, collection, doc, getDoc,
-  onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, getDocs
+  onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch
 } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
 
