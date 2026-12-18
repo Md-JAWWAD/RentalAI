@@ -301,7 +301,7 @@ export default function Page() {
       if (!response.ok) throw new Error(data.error || "Listing screening failed.");
       const flags = [...(Array.isArray(data.flags)?data.flags:[])];
       if (duplicate) flags.unshift("Possible duplicate: same landlord, area, bedroom count and rent already exist.");
-      if (priceOutlier) flags.unshift(\`Rent is more than 2x or less than half the median of \${comparable.length} similar local listings.\`);
+      if (priceOutlier) flags.unshift(`Rent is more than 2x or less than half the median of ${comparable.length} similar local listings.`);
       const riskLevel = duplicate || priceOutlier ? "medium" : data.riskLevel;
       setListingScreen({riskLevel,summary:data.summary || "Screening completed.",flags:flags.slice(0,5),duplicate,priceOutlier});
       flash(flags.length ? "Screening found items for review. You can still publish." : "No obvious listing consistency issues detected.");
