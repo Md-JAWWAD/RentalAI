@@ -50,12 +50,28 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify({
         model: "openai/gpt-oss-20b",
         messages: [
-          { role: "system", content: "You write clear, honest rental listing copy for a Pakistan rental marketplace. Use only the supplied facts. Never invent views, nearby schools, transport, security, renovation, ownership, verification, amenities, condition or other features. If a fact is missing, omit it. Avoid exaggerated claims. Respond with one valid JSON object only, with exactly two string properties: title and description. Do not use markdown fences or add text outside the JSON object." },
+          { role: "system", content: "You are a rental listing copywriter. Use only the property facts supplied by the landlord. Never invent or assume amenities, nearby places, security, renovation, ownership, verification, condition, views or other features. Omit facts that were not supplied. Write a clear title and a concise description of about 60 to 90 words. The API enforces the exact JSON response format, so provide only the requested title and description values." },
           { role: "user", content: "Create a concise professional listing title and 90-140 word property description using only these facts:\n" + facts.join("\n") }
         ],
-        response_format: { type: "json_object" },
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "rental_listing_copy",
+            strict: true,
+            schema: {
+              type: "object",
+              properties: {
+                title: { type: "string" },
+                description: { type: "string" }
+              },
+              required: ["title", "description"],
+              additionalProperties: false
+            }
+          }
+        },
+        reasoning_format: "hidden",
         temperature: 0.3,
-        max_completion_tokens: 500
+        max_completion_tokens: 1200
       }),
       cache: "no-store"
     });
