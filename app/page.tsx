@@ -26,6 +26,7 @@ type Property = {
   owner: string; ownerId?: string; ownerRating: number; verified: boolean; available: boolean;
   description: string; match?: number; matchReasons?: string[];
   landlordCompatibility?: number; landlordReasons?: string[];
+  riskLevel?: "low" | "medium" | "high"; riskFlags?: string[]; riskSummary?: string;
 };
 type Booking = { id: number; propertyId: number; status: string; date: string; feeStatus: string; ownerId?: string; tenantId?: string; meetingId?: string };
 type Listing = Property & { pending?: boolean };
@@ -73,6 +74,8 @@ export default function Page() {
   const [transactions, setTransactions] = useState<any[]>([]);
   const [newListing, setNewListing] = useState({ title: "", area: "", rent: "", beds: "2", baths: "2", size: "120", type: "Apartment", facilities: "", description: "" });
   const [descriptionBusy, setDescriptionBusy] = useState(false);
+  const [screeningBusy, setScreeningBusy] = useState(false);
+  const [listingScreen, setListingScreen] = useState<{riskLevel:string;summary:string;flags:string[];duplicate:boolean;priceOutlier:boolean}|null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [review, setReview] = useState("");
   const [rating, setRating] = useState("5");
@@ -273,11 +276,45 @@ export default function Page() {
     } finally { setDescriptionBusy(false); }
   };
 
+  const runListingScreen = async () => {
+    if (!currentUser) { flash("Please sign in first."); return; }
+    if (!newListing.area.trim() || !Number(newListing.rent)) { flash("Enter area and rent before screening."); return; }
+    setScreeningBusy(true);
+    try {
+      const areaKey = newListing.area.trim().toLowerCase();
+      const duplicate = properties.some(p => p.area.trim().toLowerCase() === areaKey && p.beds === Number(newListing.beds) && p.rent === Number(newListing.rent) && p.ownerId === currentUser.uid);
+      const comparable = properties.filter(p => p.available && p.area.toLowerCase() === areaKey && p.type === newListing.type && p.beds === Number(newListing.beds)).map(p => p.rent).filter(n => n > 0).sort((a,b)=>a-b);
+      const median = comparable.length ? comparable[Math.floor(comparable.length/2)] : 0;
+      const priceOutlier = comparable.length >= 3 && (Number(newListing.rent) > median * 2 || Number(newListing.rent) < median * 0.5);
+      const token = await currentUser.getIdToken();
+      const response = await fetch("/api/ai-listing-screen", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: \`Bearer \${token}\` },
+        body: JSON.stringify({
+          title:newListing.title, area:newListing.area, rent:Number(newListing.rent),
+          beds:Number(newListing.beds), baths:Number(newListing.baths), size:Number(newListing.size),
+          type:newListing.type, facilities:newListing.facilities.split(",").map(x=>x.trim()).filter(Boolean),
+          description:newListing.description
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Listing screening failed.");
+      const flags = [...(Array.isArray(data.flags)?data.flags:[])];
+      if (duplicate) flags.unshift("Possible duplicate: same landlord, area, bedroom count and rent already exist.");
+      if (priceOutlier) flags.unshift(\`Rent is more than 2x or less than half the median of \${comparable.length} similar local listings.\`);
+      const riskLevel = duplicate || priceOutlier ? "medium" : data.riskLevel;
+      setListingScreen({riskLevel,summary:data.summary || "Screening completed.",flags:flags.slice(0,5),duplicate,priceOutlier});
+      flash(flags.length ? "Screening found items for review. You can still publish." : "No obvious listing consistency issues detected.");
+    } catch (error:any) {
+      flash(error.message || "Could not screen this listing.");
+    } finally { setScreeningBusy(false); }
+  };
+
   const createListing = async (e: FormEvent) => {
     e.preventDefault(); if (!currentUser) return;
     const id = Date.now();
-    const p: Property = { id, title: newListing.title || "New rental listing", area: newListing.area || "Karachi", city: "Karachi", neighborhood: newListing.area || "Karachi", rent: Number(newListing.rent) || 50000, beds: Number(newListing.beds), baths: Number(newListing.baths), size: Number(newListing.size), type: newListing.type, quality: "Standard", facilities: newListing.facilities.split(",").map(x => x.trim()).filter(Boolean), image: "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1200", video: "https://www.youtube.com/embed/ScMzIvxBSi4", owner: currentUser.displayName || "RentalAI Landlord", ownerId: currentUser.uid, ownerRating: 5, verified: false, available: true, description: newListing.description || "Newly added demo listing." };
-    try { await setDoc(doc(db, "properties", String(id)), { ...p, createdAt: serverTimestamp() }); setNewListing({ title: "", area: "", rent: "", beds: "2", baths: "2", size: "120", type: "Apartment", facilities: "", description: "" }); setShowAdd(false); flash("Property saved to Firebase."); }
+    const p: Property = { id, title: newListing.title || "New rental listing", area: newListing.area || "Karachi", city: "Karachi", neighborhood: newListing.area || "Karachi", rent: Number(newListing.rent) || 50000, beds: Number(newListing.beds), baths: Number(newListing.baths), size: Number(newListing.size), type: newListing.type, quality: "Standard", facilities: newListing.facilities.split(",").map(x => x.trim()).filter(Boolean), image: "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1200", video: "https://www.youtube.com/embed/ScMzIvxBSi4", owner: currentUser.displayName || "RentalAI Landlord", ownerId: currentUser.uid, ownerRating: 5, verified: false, available: true, description: newListing.description || "Newly added demo listing.", ...(listingScreen ? {riskLevel:listingScreen.riskLevel as "low"|"medium"|"high",riskFlags:listingScreen.flags,riskSummary:listingScreen.summary} : {}) };
+    try { await setDoc(doc(db, "properties", String(id)), { ...p, createdAt: serverTimestamp() }); setNewListing({ title: "", area: "", rent: "", beds: "2", baths: "2", size: "120", type: "Apartment", facilities: "", description: "" }); setListingScreen(null); setShowAdd(false); flash("Property saved to Firebase."); }
     catch (err: any) { flash("Could not save property: " + err.message); }
   };
 
@@ -451,6 +488,8 @@ const updateTransaction = async (id: string) => {
         <label className="full">Confirmed facilities (comma separated)<input value={newListing.facilities} onChange={e => setNewListing({...newListing,facilities:e.target.value})} placeholder="e.g. Gas, water, parking, lift"/></label>
         <label className="full">Description<textarea rows={3} value={newListing.description} onChange={e => setNewListing({...newListing,description:e.target.value})} placeholder="Describe only confirmed property details."/></label>
         <div className="full"><button type="button" className="btn btn-outline" disabled={descriptionBusy} onClick={generateListingDescription}><Sparkles size={15}/>{descriptionBusy ? "Generating..." : "Generate description with AI"}</button><p className="muted">AI uses the details entered above. Review and edit the draft before publishing.</p></div>
+        <div className="full"><button type="button" className="btn btn-light" disabled={screeningBusy} onClick={runListingScreen}><ShieldCheck size={15}/>{screeningBusy ? "Checking listing..." : "Run AI & duplicate safety checks"}</button><p className="muted">Checks internal consistency, possible duplicates and unusual rent compared with similar listings in your saved dataset.</p>
+        {listingScreen && <div className="listing-screen-result"><b>Screening: {listingScreen.riskLevel.toUpperCase()} REVIEW LEVEL</b><p>{listingScreen.summary}</p>{listingScreen.flags.length ? <ul>{listingScreen.flags.map((flag,i)=><li key={i}>{flag}</li>)}</ul>:<p>No obvious issues detected. This is not proof that a listing is genuine.</p>}</div>}</div>
         <div className="full form-note"><AlertTriangle size={15}/> Demo listing. Verification and real media uploads are not connected yet.</div>
         <div className="full modal-actions"><button type="button" className="btn btn-light" onClick={() => setShowAdd(false)}>Cancel</button><button className="btn btn-primary" type="submit"><Plus size={16}/> Publish listing</button></div>
       </form></div></div>}
