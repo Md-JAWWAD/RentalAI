@@ -41,21 +41,29 @@ export async function POST(request: NextRequest) {
     }
 
     // Verify the Firebase ID token with Google's token-info endpoint before using paid AI resources.
+    const firebaseApiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
+    if (!firebaseApiKey) {
+      return NextResponse.json({ error: "Firebase API key is missing from the server environment." }, { status: 500 });
+    }
+
+    // Validate Firebase Authentication ID tokens with Firebase Auth's account lookup API.
+    // Google's OAuth tokeninfo endpoint is not the correct verifier for Firebase ID tokens.
     const tokenResponse = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
-      { cache: "no-store" }
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+        cache: "no-store",
+      }
     );
     if (!tokenResponse.ok) {
-      return NextResponse.json({ error: "Your session could not be verified. Please sign in again." }, { status: 401 });
+      return NextResponse.json({ error: "Your Firebase session could not be verified. Please sign in again." }, { status: 401 });
     }
     const tokenInfo = await tokenResponse.json();
-    if (
-      tokenInfo.aud !== projectId ||
-      tokenInfo.iss !== `https://securetoken.google.com/${projectId}` ||
-      !tokenInfo.sub ||
-      Number(tokenInfo.exp) * 1000 <= Date.now()
-    ) {
-      return NextResponse.json({ error: "Invalid or expired sign-in session." }, { status: 401 });
+    const authenticatedUser = tokenInfo.users?.[0];
+    if (!authenticatedUser?.localId || authenticatedUser.disabled === true) {
+      return NextResponse.json({ error: "This account is invalid or disabled. Please sign in again." }, { status: 401 });
     }
 
     const body = await request.json();
