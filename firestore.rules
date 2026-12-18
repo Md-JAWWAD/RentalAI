@@ -1,0 +1,53 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function userDoc() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { return signedIn() && userDoc().role == "admin"; }
+
+    match /users/{uid} {
+      allow create: if signedIn() && request.auth.uid == uid && request.resource.data.role in ["tenant", "landlord"];
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow update: if signedIn() && request.auth.uid == uid && request.resource.data.role == resource.data.role;
+      allow delete: if isAdmin();
+    }
+    match /properties/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid && (userDoc().role == "landlord" || isAdmin());
+      allow update, delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+    match /requirements/{id} {
+      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid;
+      allow read, update, delete: if signedIn() && (resource.data.tenantId == request.auth.uid || isAdmin());
+    }
+    match /meetings/{id} {
+      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid;
+      allow read: if signedIn() && (resource.data.tenantId == request.auth.uid || resource.data.ownerId == request.auth.uid || isAdmin());
+      allow update: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+    match /bookings/{id} {
+      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid;
+      allow read: if signedIn() && (resource.data.tenantId == request.auth.uid || resource.data.ownerId == request.auth.uid || isAdmin());
+      allow update: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+    match /reviews/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.reviewerId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+    match /payments/{id} {
+      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid;
+      allow read: if signedIn() && (resource.data.tenantId == request.auth.uid || isAdmin());
+      allow update: if isAdmin() || (signedIn() && resource.data.tenantId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "updatedAt"]) && request.resource.data.status == "Refund requested");
+    }
+    match /refunds/{id} {
+      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid;
+      allow read: if signedIn() && (resource.data.tenantId == request.auth.uid || isAdmin());
+      allow update: if isAdmin();
+    }
+    match /complaints/{id} {
+      allow read, update: if isAdmin();
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+    }
+  }
+}
