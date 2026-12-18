@@ -289,7 +289,7 @@ export default function Page() {
       const token = await currentUser.getIdToken();
       const response = await fetch("/api/ai-listing-screen", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: \`Bearer \${token}\` },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           title:newListing.title, area:newListing.area, rent:Number(newListing.rent),
           beds:Number(newListing.beds), baths:Number(newListing.baths), size:Number(newListing.size),
