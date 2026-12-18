@@ -156,7 +156,7 @@ export default function Page() {
     list = list.filter(p => p.rent <= Number(maxRent || 999999999));
     if (beds !== "Any") list = list.filter(p => p.beds >= Number(beds));
     if (type !== "Any") list = list.filter(p => p.type === type);
-    if (aiFacilities.length) list = list.filter(p => aiFacilities.every(f => (p.facilities || []).some(x => x.toLowerCase().includes(f.toLowerCase()))));
+    // Requested facilities contribute to the match score instead of excluding partial matches.
     list = list.map(p => {
       let score = 0;
       const reasons: string[] = [];
@@ -214,11 +214,10 @@ export default function Page() {
       setAiCity(f.city || "");
       setAiMinRent(Number(f.minRent) || 0);
       setAiKeywords(Array.isArray(f.keywords) ? f.keywords : []);
-      if (f.maxRent) setMaxRent(String(f.maxRent));
-      else if (f.minRent) setMaxRent("200000");
-      if (f.bedrooms) setBeds(String(f.bedrooms));
-      if (f.propertyType) setType(f.propertyType);
-      setAiFacilities(f.facilities || []);
+      setMaxRent(f.maxRent ? String(f.maxRent) : "200000");
+      setBeds(f.bedrooms ? String(f.bedrooms) : "Any");
+      setType(f.propertyType || "Any");
+      setAiFacilities(Array.isArray(f.facilities) ? f.facilities : []);
       setAiSummary(`AI understood: ${[f.area, f.bedrooms ? f.bedrooms + " bedrooms" : "", f.maxRent ? "up to " + money(f.maxRent) : "", f.propertyType, ...(f.facilities || [])].filter(Boolean).join(" • ") || "general rental preferences"}`);
       setVoiceStatus("AI search filters applied. Results are ranked using listing data.");
       setScreen("search");
