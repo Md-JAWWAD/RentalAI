@@ -13,3 +13,6 @@
 
 /* Explainable AI property recommendation reasons */
 .match-explanation{margin-top:9px;padding:8px 10px;border-radius:8px;background:#f2f7f3;color:#476653;font-size:10px;line-height:1.5}.match-explanation small{font-size:10px}
+
+/* Tenant-landlord compatibility indicator */
+.landlord-fit{margin-top:8px;padding:9px 10px;border:1px solid #e5ebe7;border-radius:9px;background:#fbfdfb}.landlord-fit>div{display:flex;align-items:center;justify-content:space-between;gap:8px}.landlord-fit b{font-size:11px;color:#33443a}.landlord-fit strong{font-size:13px;color:#26734d}.landlord-fit small,.landlord-fit em{display:block;margin-top:4px;font-size:10px;line-height:1.4;color:#66756b;font-style:normal}
