@@ -138,7 +138,25 @@ export default function Page() {
     unsubs.push(onSnapshot(query(collection(db, "meetings"), where("ownerId", "==", uid)), snap => {
       setMeetings(prev => mergeById(prev, snap.docs.map(d => ({ ...d.data(), id: Number(d.id), property: d.data().propertyTitle, tenant: d.data().tenantName, date: d.data().scheduledAt, status: titleCase(d.data().status) }))));
     }, err => flashError(err.message)));
-    unsubs.push(onSnapshot(collection(db, "users", uid, "notifications"), snap => setNotifications(snap.docs.map(d => ({ ...d.data(), id: d.id }))), err => flashError(err.message)));
+    unsubs.push(onSnapshot(
+  collection(db, "users", uid, "notifications"),
+  snap => {
+    console.log("NOTIFICATIONS RECEIVED:", snap.size);
+    console.log("NOTIFICATION DATA:", snap.docs.map(d => ({
+      id: d.id,
+      ...d.data()
+    })));
+
+    setNotifications(snap.docs.map(d => ({
+      ...d.data(),
+      id: d.id
+    })));
+  },
+  err => {
+    console.error("NOTIFICATION LISTENER ERROR:", err);
+    flashError(err.message);
+  }
+));
     if (profile.role === "admin") {
       unsubs.push(onSnapshot(collection(db, "complaints"), snap => setComplaints(snap.docs.map(d => ({ ...d.data(), id: Number(d.id) || d.id }))), err => flashError(err.message)));
       unsubs.push(onSnapshot(collection(db, "payments"), snap => setTransactions(snap.docs.map(d => ({ ...d.data(), id: d.id, user: d.data().tenantEmail || "Tenant", status: titleCase(d.data().status) }))), err => flashError(err.message)));
@@ -537,7 +555,22 @@ const updateTransaction = async (id: string) => {
         <div className="sidebar-bottom"><div className="demo-card"><Sparkles size={17}/><b>Firebase connected</b><p>Your listings and rental activity are saved in Firestore.</p></div><div className="profile-mini"><div className="avatar">{(profile?.name || "U").slice(0,2).toUpperCase()}</div><div><b>{profile?.name || currentUser.displayName || "RentalAI User"}</b><small>{profile?.role || "tenant"}</small></div><button className="icon-button" title="Sign out" onClick={()=>signOut(auth)}><ChevronDown size={15}/></button></div></div>
       </aside>
       <section className="main-area">
-        <header className="topbar"><div className="mobile-brand"><div className="brand-mark"><Home size={18}/></div><b>Rental<span>AI</span></b></div><div className="breadcrumb">Workspace <span>/</span> {navItems.find(n => n.id === screen)?.label || (selected ? "Property details" : "Dashboard")}</div><div className="top-actions"><span className="demo-pill"><span/> Firebase demo</span><button className="icon-button" aria-label="Notifications" onClick={() => flash("You are all caught up.")}><Bell size={18}/></button><div className="avatar small">{(profile?.name || "U").slice(0,2).toUpperCase()}</div></div></header>
+        <header className="topbar"><div className="mobile-brand"><div className="brand-mark"><Home size={18}/></div><b>Rental<span>AI</span></b></div><div className="breadcrumb">Workspace <span>/</span> {navItems.find(n => n.id === screen)?.label || (selected ? "Property details" : "Dashboard")}</div><div className="top-actions"><span className="demo-pill"><span/> Firebase demo</span><button
+  className="icon-button notification-button"
+  aria-label={`${notifications.filter((n: any) => !n.read).length} unread notifications`}
+  onClick={() => setScreen("tenant")}
+  style={{ position: "relative" }}
+>
+  <Bell size={18} />
+
+  {notifications.filter((n: any) => !n.read).length > 0 && (
+    <span className="notification-badge">
+      {notifications.filter((n: any) => !n.read).length > 99
+        ? "99+"
+        : notifications.filter((n: any) => !n.read).length}
+    </span>
+  )}
+</button><div className="avatar small">{(profile?.name || "U").slice(0,2).toUpperCase()}</div></div></header>
         <div className="content">
           {notice && <div className="toast"><CheckCircle2 size={17}/>{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
           {selected ? <PropertyDetail property={selected} saved={saved.includes(selected.id)} onSave={() => toggleSave(selected.id)} onBack={() => setSelected(null)} onMeeting={() => requestMeeting(selected)} /> : screen === "home" ? <HomeScreen properties={properties} saved={saved} onSearch={goSearch} onVoice={startVoice} voiceStatus={voiceStatus} onSelect={setSelected} onSave={toggleSave}/> : screen === "search" ? <SearchScreen properties={filtered} query={queryText} setQuery={setQueryText} location={location} setLocation={setLocation} maxRent={maxRent} setMaxRent={setMaxRent} beds={beds} setBeds={setBeds} type={type} setType={setType} sort={sort} setSort={setSort} saved={saved} onSave={toggleSave} onSelect={setSelected} onVoice={startVoice} voiceStatus={voiceStatus} onSaveRequirement={saveRequirement} onAiSearch={runAiSearch} aiBusy={aiBusy} aiSummary={aiSummary}/> : screen === "landlord" && (profile?.role === "landlord" || profile?.role === "admin") ? <LandlordScreen properties={properties.filter(p => p.ownerId === currentUser.uid)} meetings={meetings.filter(m => m.ownerId === currentUser.uid)} onAdd={() => setShowAdd(true)} onToggle={updateAvailability} onMeeting={updateMeeting}/> : screen === "tenant" ? <TenantScreen notifications={notifications} onMarkNotificationRead={markNotificationRead} bookings={bookings.filter(b => b.tenantId === currentUser.uid)} savedProperties={savedProperties} propertyById={propertyById} onSelect={setSelected} onRemoveSave={toggleSave} review={review} setReview={setReview} rating={rating} setRating={setRating} onReview={onReview} onPayment={onPayment}/> : profile?.role === "admin" ? <AdminScreen properties={properties} setProperties={(updater:any) => { const next = typeof updater === "function" ? updater(properties) : updater; next.forEach((p:any) => { const old = properties.find(x => x.id === p.id); if (old && old.verified !== p.verified) updateDoc(doc(db,"properties",String(p.id)),{verified:p.verified}).catch((e:any)=>flash(e.message)); }); }} complaints={complaints} onComplaint={updateComplaint} transactions={transactions} onRefund={updateTransaction}/> : <div className="panel"><h2>Admin access required</h2><p>This area is available to accounts with the admin role. For the demo, change your user role to <code>admin</code> in the Firebase Console users collection.</p></div>}
