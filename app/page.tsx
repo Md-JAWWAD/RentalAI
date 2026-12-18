@@ -15,7 +15,7 @@ import {
 } from "firebase/auth";
 import {
   addDoc, arrayRemove, arrayUnion, collection, doc, getDoc,
-  onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch
+  onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, getDocs
 } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
 
@@ -72,6 +72,7 @@ export default function Page() {
   const [meetings, setMeetings] = useState<any[]>([]);
   const [complaints, setComplaints] = useState<any[]>([]);
   const [transactions, setTransactions] = useState<any[]>([]);
+  const [notifications, setNotifications] = useState<any[]>([]);
   const [newListing, setNewListing] = useState({ title: "", area: "", rent: "", beds: "2", baths: "2", size: "120", type: "Apartment", facilities: "", description: "" });
   const [descriptionBusy, setDescriptionBusy] = useState(false);
   const [screeningBusy, setScreeningBusy] = useState(false);
@@ -137,6 +138,7 @@ export default function Page() {
     unsubs.push(onSnapshot(query(collection(db, "meetings"), where("ownerId", "==", uid)), snap => {
       setMeetings(prev => mergeById(prev, snap.docs.map(d => ({ ...d.data(), id: Number(d.id), property: d.data().propertyTitle, tenant: d.data().tenantName, date: d.data().scheduledAt, status: titleCase(d.data().status) }))));
     }, err => flashError(err.message)));
+    unsubs.push(onSnapshot(collection(db, "users", uid, "notifications"), snap => setNotifications(snap.docs.map(d => ({ ...d.data(), id: d.id }))), err => flashError(err.message)));
     if (profile.role === "admin") {
       unsubs.push(onSnapshot(collection(db, "complaints"), snap => setComplaints(snap.docs.map(d => ({ ...d.data(), id: Number(d.id) || d.id }))), err => flashError(err.message)));
       unsubs.push(onSnapshot(collection(db, "payments"), snap => setTransactions(snap.docs.map(d => ({ ...d.data(), id: d.id, user: d.data().tenantEmail || "Tenant", status: titleCase(d.data().status) }))), err => flashError(err.message)));
@@ -418,7 +420,7 @@ const updateTransaction = async (id: string) => {
 
   const saveRequirement = async () => {
     if (!currentUser) return;
-    try { await addDoc(collection(db, "requirements"), { tenantId: currentUser.uid, city: "Karachi", area: location || queryText, minRent: 0, maxRent: Number(maxRent) || 0, bedrooms: beds === "Any" ? 0 : Number(beds), propertyType: type === "Any" ? "" : type, keyword: queryText, createdAt: serverTimestamp() }); flash("Your rental requirement has been saved to Firebase."); }
+    try { await addDoc(collection(db, "requirements"), { tenantId: currentUser.uid, city: aiCity || "Karachi", area: location || queryText, minRent: aiMinRent || 0, maxRent: Number(maxRent) || 0, bedrooms: beds === "Any" ? 0 : Number(beds), propertyType: type === "Any" ? "" : type, facilities: aiFacilities, keyword: queryText || aiKeywords.join(" "), createdAt: serverTimestamp() }); flash("Your rental requirement has been saved. We will notify you about matching new listings while you are online."); }
     catch (e: any) { flash("Could not save requirement: " + e.message); }
   };
   const onPayment = async () => {
@@ -433,6 +435,11 @@ const updateTransaction = async (id: string) => {
     if (!property?.ownerId) { flash("A booking linked to a landlord is required before reviewing."); return; }
     try { await addDoc(collection(db, "reviews"), { reviewerId: currentUser?.uid, reviewerName: profile?.name || currentUser?.displayName || "Tenant", targetUserId: property.ownerId, propertyId: property.id, rating: Number(rating), comment: review.trim(), status: "pending_moderation", createdAt: serverTimestamp() }); setReview(""); flash("Review saved for demo moderation."); }
     catch (e: any) { flash("Could not submit review: " + e.message); }
+  };
+  const markNotificationRead = async (id: string) => {
+    if (!currentUser) return;
+    try { await updateDoc(doc(db, "users", currentUser.uid, "notifications", id), { read: true }); }
+    catch (e: any) { flash("Could not update notification: " + e.message); }
   };
   const propertyById = (id: number) => properties.find(p => p.id === id);
   const savedProperties = properties.filter(p => saved.includes(p.id));
@@ -474,7 +481,7 @@ const updateTransaction = async (id: string) => {
         <header className="topbar"><div className="mobile-brand"><div className="brand-mark"><Home size={18}/></div><b>Rental<span>AI</span></b></div><div className="breadcrumb">Workspace <span>/</span> {navItems.find(n => n.id === screen)?.label || (selected ? "Property details" : "Dashboard")}</div><div className="top-actions"><span className="demo-pill"><span/> Firebase demo</span><button className="icon-button" aria-label="Notifications" onClick={() => flash("You are all caught up.")}><Bell size={18}/></button><div className="avatar small">{(profile?.name || "U").slice(0,2).toUpperCase()}</div></div></header>
         <div className="content">
           {notice && <div className="toast"><CheckCircle2 size={17}/>{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
-          {selected ? <PropertyDetail property={selected} saved={saved.includes(selected.id)} onSave={() => toggleSave(selected.id)} onBack={() => setSelected(null)} onMeeting={() => requestMeeting(selected)} /> : screen === "home" ? <HomeScreen properties={properties} saved={saved} onSearch={goSearch} onVoice={startVoice} voiceStatus={voiceStatus} onSelect={setSelected} onSave={toggleSave}/> : screen === "search" ? <SearchScreen properties={filtered} query={queryText} setQuery={setQueryText} location={location} setLocation={setLocation} maxRent={maxRent} setMaxRent={setMaxRent} beds={beds} setBeds={setBeds} type={type} setType={setType} sort={sort} setSort={setSort} saved={saved} onSave={toggleSave} onSelect={setSelected} onVoice={startVoice} voiceStatus={voiceStatus} onSaveRequirement={saveRequirement} onAiSearch={runAiSearch} aiBusy={aiBusy} aiSummary={aiSummary}/> : screen === "landlord" && (profile?.role === "landlord" || profile?.role === "admin") ? <LandlordScreen properties={properties.filter(p => p.ownerId === currentUser.uid)} meetings={meetings.filter(m => m.ownerId === currentUser.uid)} onAdd={() => setShowAdd(true)} onToggle={updateAvailability} onMeeting={updateMeeting}/> : screen === "tenant" ? <TenantScreen bookings={bookings.filter(b => b.tenantId === currentUser.uid)} savedProperties={savedProperties} propertyById={propertyById} onSelect={setSelected} onRemoveSave={toggleSave} review={review} setReview={setReview} rating={rating} setRating={setRating} onReview={onReview} onPayment={onPayment}/> : profile?.role === "admin" ? <AdminScreen properties={properties} setProperties={(updater:any) => { const next = typeof updater === "function" ? updater(properties) : updater; next.forEach((p:any) => { const old = properties.find(x => x.id === p.id); if (old && old.verified !== p.verified) updateDoc(doc(db,"properties",String(p.id)),{verified:p.verified}).catch((e:any)=>flash(e.message)); }); }} complaints={complaints} onComplaint={updateComplaint} transactions={transactions} onRefund={updateTransaction}/> : <div className="panel"><h2>Admin access required</h2><p>This area is available to accounts with the admin role. For the demo, change your user role to <code>admin</code> in the Firebase Console users collection.</p></div>}
+          {selected ? <PropertyDetail property={selected} saved={saved.includes(selected.id)} onSave={() => toggleSave(selected.id)} onBack={() => setSelected(null)} onMeeting={() => requestMeeting(selected)} /> : screen === "home" ? <HomeScreen properties={properties} saved={saved} onSearch={goSearch} onVoice={startVoice} voiceStatus={voiceStatus} onSelect={setSelected} onSave={toggleSave}/> : screen === "search" ? <SearchScreen properties={filtered} query={queryText} setQuery={setQueryText} location={location} setLocation={setLocation} maxRent={maxRent} setMaxRent={setMaxRent} beds={beds} setBeds={setBeds} type={type} setType={setType} sort={sort} setSort={setSort} saved={saved} onSave={toggleSave} onSelect={setSelected} onVoice={startVoice} voiceStatus={voiceStatus} onSaveRequirement={saveRequirement} onAiSearch={runAiSearch} aiBusy={aiBusy} aiSummary={aiSummary}/> : screen === "landlord" && (profile?.role === "landlord" || profile?.role === "admin") ? <LandlordScreen properties={properties.filter(p => p.ownerId === currentUser.uid)} meetings={meetings.filter(m => m.ownerId === currentUser.uid)} onAdd={() => setShowAdd(true)} onToggle={updateAvailability} onMeeting={updateMeeting}/> : screen === "tenant" ? <TenantScreen notifications={notifications} onMarkNotificationRead={markNotificationRead} bookings={bookings.filter(b => b.tenantId === currentUser.uid)} savedProperties={savedProperties} propertyById={propertyById} onSelect={setSelected} onRemoveSave={toggleSave} review={review} setReview={setReview} rating={rating} setRating={setRating} onReview={onReview} onPayment={onPayment}/> : profile?.role === "admin" ? <AdminScreen properties={properties} setProperties={(updater:any) => { const next = typeof updater === "function" ? updater(properties) : updater; next.forEach((p:any) => { const old = properties.find(x => x.id === p.id); if (old && old.verified !== p.verified) updateDoc(doc(db,"properties",String(p.id)),{verified:p.verified}).catch((e:any)=>flash(e.message)); }); }} complaints={complaints} onComplaint={updateComplaint} transactions={transactions} onRefund={updateTransaction}/> : <div className="panel"><h2>Admin access required</h2><p>This area is available to accounts with the admin role. For the demo, change your user role to <code>admin</code> in the Firebase Console users collection.</p></div>}
         </div>
       </section>
       {showAdd && <div className="modal-backdrop" onClick={() => setShowAdd(false)}><div className="modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><h2>Add a property</h2><p>Create a listing saved to Firebase Firestore.</p></div><button className="icon-button" onClick={() => setShowAdd(false)}><X/></button></div><form className="form-grid" onSubmit={createListing}>
