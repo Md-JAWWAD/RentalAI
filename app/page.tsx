@@ -220,64 +220,7 @@ export default function Page() {
     return list;
   }, [properties, queryText, location, maxRent, beds, type, sort, aiFacilities, aiMinRent, aiCity, aiKeywords]);
 
-  // Online tenant-side matcher: reads only the signed-in tenant's own saved requirements.
-  useEffect(() => {
-    if (!currentUser || profile?.role !== "tenant" || !properties.length) return;
-    let cancelled = false;
-    const matchNewListings = async () => {
-      try {
-        const reqSnap = await getDocs(query(collection(db, "requirements"), where("tenantId", "==", currentUser.uid)));
-        for (const reqDoc of reqSnap.docs) {
-          const req = reqDoc.data();
-          const reqTime = req.createdAt?.toMillis?.() || 0;
-          for (const p of properties) {
-            const propertyTime = (p as any).createdAt?.toMillis?.() || 0;
-            if (!propertyTime || propertyTime <= reqTime || !p.available || p.ownerId === currentUser.uid) continue;
-            const areaOk = !req.area || (p.area || "").toLowerCase().includes(String(req.area).toLowerCase()) || (p.neighborhood || "").toLowerCase().includes(String(req.area).toLowerCase());
-            const cityOk = !req.city || (p.city || "").toLowerCase().includes(String(req.city).toLowerCase());
-            const minOk = !req.minRent || p.rent >= Number(req.minRent);
-            const maxOk = !req.maxRent || p.rent <= Number(req.maxRent);
-            const bedsOk = !req.bedrooms || p.beds >= Number(req.bedrooms);
-            const typeOk = !req.propertyType || p.type === req.propertyType;
-            const requiredFacilities = Array.isArray(req.facilities) ? req.facilities : [];
-            const matchedFacilities = requiredFacilities.filter((f:string) => (p.facilities || []).some(x => x.toLowerCase().includes(f.toLowerCase())));
-            const facilitiesOk = requiredFacilities.length === 0 || matchedFacilities.length > 0;
-            const keyword = String(req.keyword || "").toLowerCase().trim();
-            const keywordOk = !keyword || (p.title + " " + p.description + " " + p.area + " " + (p.facilities || []).join(" ")).toLowerCase().includes(keyword);
-            if (!(areaOk && cityOk && minOk && maxOk && bedsOk && typeOk && facilitiesOk && keywordOk)) continue;
-            const weightedChecks = [
-              { active: !!req.area, ok: areaOk, weight: 25 },
-              { active: !!req.city, ok: cityOk, weight: 5 },
-              { active: !!req.minRent, ok: minOk, weight: 10 },
-              { active: !!req.maxRent, ok: maxOk, weight: 10 },
-              { active: !!req.bedrooms, ok: bedsOk, weight: 15 },
-              { active: !!req.propertyType, ok: typeOk, weight: 10 },
-              { active: requiredFacilities.length > 0, ok: facilitiesOk, weight: 15 },
-              { active: !!keyword, ok: keywordOk, weight: 10 }
-            ].filter(x => x.active);
-            const score = weightedChecks.length
-              ? Math.round(weightedChecks.reduce((total, item) => total + (item.ok ? item.weight : 0), 0) / weightedChecks.reduce((total, item) => total + item.weight, 0) * 100)
-              : 0;
-            const notificationId = String(p.id) + "_" + reqDoc.id;
-            const notificationRef = doc(db, "users", currentUser.uid, "notifications", notificationId);
-            const existing = await getDoc(notificationRef);
-            if (!existing.exists() && !cancelled) {
-              await setDoc(notificationRef, {
-                type: "property_match", propertyId: p.id, propertyTitle: p.title, area: p.area,
-                rent: p.rent, matchScore: score, requirementId: reqDoc.id, read: false,
-                message: "A new property matches your saved rental requirement.",
-                createdAt: serverTimestamp()
-              });
-            }
-          }
-        }
-      } catch (error:any) {
-        if (!cancelled) console.error("Tenant property matching error:", error);
-      }
-    };
-    void matchNewListings();
-    return () => { cancelled = true; };
-  }, [currentUser?.uid, profile?.role, properties]);
+
 
   const toggleSave = async (id: number) => {
     if (!currentUser) return;
