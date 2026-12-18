@@ -71,7 +71,8 @@ export default function Page() {
   const [meetings, setMeetings] = useState<any[]>([]);
   const [complaints, setComplaints] = useState<any[]>([]);
   const [transactions, setTransactions] = useState<any[]>([]);
-  const [newListing, setNewListing] = useState({ title: "", area: "", rent: "", beds: "2", baths: "2", size: "120", type: "Apartment", description: "" });
+  const [newListing, setNewListing] = useState({ title: "", area: "", rent: "", beds: "2", baths: "2", size: "120", type: "Apartment", facilities: "", description: "" });
+  const [descriptionBusy, setDescriptionBusy] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [review, setReview] = useState("");
   const [rating, setRating] = useState("5");
@@ -248,11 +249,35 @@ export default function Page() {
     recognition.onerror = () => setVoiceStatus("Voice input could not be captured. Please try again or type your search."); recognition.start();
   };
 
+  const generateListingDescription = async () => {
+    if (!currentUser) { flash("Please sign in first."); return; }
+    if (!newListing.area.trim() || !Number(newListing.rent)) { flash("Enter area and monthly rent before generating a description."); return; }
+    setDescriptionBusy(true);
+    try {
+      const token = await currentUser.getIdToken();
+      const response = await fetch("/api/ai-description", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: \`Bearer \${token}\` },
+        body: JSON.stringify({
+          title: newListing.title, area: newListing.area, rent: Number(newListing.rent),
+          beds: Number(newListing.beds), baths: Number(newListing.baths), size: Number(newListing.size),
+          type: newListing.type, facilities: newListing.facilities.split(",").map(x => x.trim()).filter(Boolean)
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not generate listing description.");
+      setNewListing(prev => ({ ...prev, title: data.title || prev.title, description: data.description || prev.description }));
+      flash("AI draft generated. Please review it before publishing.");
+    } catch (error: any) {
+      flash(error.message || "AI description generation failed.");
+    } finally { setDescriptionBusy(false); }
+  };
+
   const createListing = async (e: FormEvent) => {
     e.preventDefault(); if (!currentUser) return;
     const id = Date.now();
-    const p: Property = { id, title: newListing.title || "New rental listing", area: newListing.area || "Karachi", city: "Karachi", neighborhood: newListing.area || "Karachi", rent: Number(newListing.rent) || 50000, beds: Number(newListing.beds), baths: Number(newListing.baths), size: Number(newListing.size), type: newListing.type, quality: "Standard", facilities: ["Water", "Parking"], image: "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1200", video: "https://www.youtube.com/embed/ScMzIvxBSi4", owner: currentUser.displayName || "RentalAI Landlord", ownerId: currentUser.uid, ownerRating: 5, verified: false, available: true, description: newListing.description || "Newly added demo listing." };
-    try { await setDoc(doc(db, "properties", String(id)), { ...p, createdAt: serverTimestamp() }); setNewListing({ title: "", area: "", rent: "", beds: "2", baths: "2", size: "120", type: "Apartment", description: "" }); setShowAdd(false); flash("Property saved to Firebase."); }
+    const p: Property = { id, title: newListing.title || "New rental listing", area: newListing.area || "Karachi", city: "Karachi", neighborhood: newListing.area || "Karachi", rent: Number(newListing.rent) || 50000, beds: Number(newListing.beds), baths: Number(newListing.baths), size: Number(newListing.size), type: newListing.type, quality: "Standard", facilities: newListing.facilities.split(",").map(x => x.trim()).filter(Boolean), image: "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1200", video: "https://www.youtube.com/embed/ScMzIvxBSi4", owner: currentUser.displayName || "RentalAI Landlord", ownerId: currentUser.uid, ownerRating: 5, verified: false, available: true, description: newListing.description || "Newly added demo listing." };
+    try { await setDoc(doc(db, "properties", String(id)), { ...p, createdAt: serverTimestamp() }); setNewListing({ title: "", area: "", rent: "", beds: "2", baths: "2", size: "120", type: "Apartment", facilities: "", description: "" }); setShowAdd(false); flash("Property saved to Firebase."); }
     catch (err: any) { flash("Could not save property: " + err.message); }
   };
 
@@ -423,7 +448,9 @@ const updateTransaction = async (id: string) => {
         <label>Bathrooms<select value={newListing.baths} onChange={e => setNewListing({...newListing,baths:e.target.value})}><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
         <label>Size (sq. yd.)<input type="number" value={newListing.size} onChange={e => setNewListing({...newListing,size:e.target.value})}/></label>
         <label>Property type<select value={newListing.type} onChange={e => setNewListing({...newListing,type:e.target.value})}><option>Apartment</option><option>House</option><option>Portion</option></select></label>
-        <label className="full">Description<textarea rows={3} value={newListing.description} onChange={e => setNewListing({...newListing,description:e.target.value})} placeholder="Describe the property, facilities and nearby amenities."/></label>
+        <label className="full">Confirmed facilities (comma separated)<input value={newListing.facilities} onChange={e => setNewListing({...newListing,facilities:e.target.value})} placeholder="e.g. Gas, water, parking, lift"/></label>
+        <label className="full">Description<textarea rows={3} value={newListing.description} onChange={e => setNewListing({...newListing,description:e.target.value})} placeholder="Describe only confirmed property details."/></label>
+        <div className="full"><button type="button" className="btn btn-outline" disabled={descriptionBusy} onClick={generateListingDescription}><Sparkles size={15}/>{descriptionBusy ? "Generating..." : "Generate description with AI"}</button><p className="muted">AI uses the details entered above. Review and edit the draft before publishing.</p></div>
         <div className="full form-note"><AlertTriangle size={15}/> Demo listing. Verification and real media uploads are not connected yet.</div>
         <div className="full modal-actions"><button type="button" className="btn btn-light" onClick={() => setShowAdd(false)}>Cancel</button><button className="btn btn-primary" type="submit"><Plus size={16}/> Publish listing</button></div>
       </form></div></div>}
