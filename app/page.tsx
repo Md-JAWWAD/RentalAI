@@ -227,8 +227,19 @@ export default function Page() {
             const keyword = String(req.keyword || "").toLowerCase().trim();
             const keywordOk = !keyword || (p.title + " " + p.description + " " + p.area + " " + (p.facilities || []).join(" ")).toLowerCase().includes(keyword);
             if (!(areaOk && cityOk && minOk && maxOk && bedsOk && typeOk && facilitiesOk && keywordOk)) continue;
-            const checks = [areaOk, cityOk, minOk, maxOk, bedsOk, typeOk, facilitiesOk, keywordOk];
-            const score = Math.round(checks.filter(Boolean).length / checks.length * 100);
+            const weightedChecks = [
+              { active: !!req.area, ok: areaOk, weight: 25 },
+              { active: !!req.city, ok: cityOk, weight: 5 },
+              { active: !!req.minRent, ok: minOk, weight: 10 },
+              { active: !!req.maxRent, ok: maxOk, weight: 10 },
+              { active: !!req.bedrooms, ok: bedsOk, weight: 15 },
+              { active: !!req.propertyType, ok: typeOk, weight: 10 },
+              { active: requiredFacilities.length > 0, ok: facilitiesOk, weight: 15 },
+              { active: !!keyword, ok: keywordOk, weight: 10 }
+            ].filter(x => x.active);
+            const score = weightedChecks.length
+              ? Math.round(weightedChecks.reduce((total, item) => total + (item.ok ? item.weight : 0), 0) / weightedChecks.reduce((total, item) => total + item.weight, 0) * 100)
+              : 0;
             const notificationId = String(p.id) + "_" + reqDoc.id;
             const notificationRef = doc(db, "users", currentUser.uid, "notifications", notificationId);
             const existing = await getDoc(notificationRef);
@@ -636,10 +647,13 @@ function LandlordScreen({properties,meetings,onAdd,onToggle,onMeeting}:any) {
     <div className="panel"><div className="panel-heading"><div><h2>Meeting requests</h2><p>Review and update tenant meeting requests.</p></div></div><div className="meeting-list">{meetings.map((m:any)=><div className="meeting-row" key={m.id}><div className="meeting-icon"><CalendarDays/></div><div className="meeting-info"><b>{m.property}</b><small>{m.tenant} · {m.date}</small></div><span className={`status ${m.status==="Confirmed"?"green":"amber"}`}>{m.status}</span><div className="meeting-actions"><button className="btn btn-light btn-sm" onClick={()=>onMeeting(m.id,"Confirmed")}><Check size={14}/> Confirm</button><button className="btn btn-light btn-sm" onClick={()=>onMeeting(m.id,"Declined")}><X size={14}/> Decline</button></div></div>)}</div></div>
   </>;
 }
-function TenantScreen({bookings,savedProperties,propertyById,onSelect,onRemoveSave,review,setReview,rating,setRating,onReview,onPayment}:any) {
+function TenantScreen({notifications,onMarkNotificationRead,bookings,savedProperties,propertyById,onSelect,onRemoveSave,review,setReview,rating,setRating,onReview,onPayment}:any) {
   return <>
     <SectionHeading eyebrow="TENANT WORKSPACE" title="Your rental journey" description="Track saved homes, meeting requests, bookings and feedback."/>
     <div className="metric-grid"><Metric icon={<Heart/>} label="Saved homes" value={savedProperties.length}/><Metric icon={<CalendarDays/>} label="Bookings" value={bookings.length}/><Metric icon={<Wallet/>} label="Demo payments" value="PKR 2,500"/><Metric icon={<Star/>} label="Reviews submitted" value="0"/></div>
+    <div className="panel"><div className="panel-heading"><div><h2>New homes matching your requirements</h2><p>RentalAI checks new listings against the requirements you have saved.</p></div><span className="soft-tag">{notifications.filter((n:any)=>!n.read).length} unread</span></div>
+      {notifications.length ? notifications.slice().sort((a:any,b:any)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0)).map((n:any)=><div className="saved-row" key={n.id}><div className="booking-icon"><Bell/></div><div><b>{n.propertyTitle}</b><small>{n.area} · {money(n.rent)} · {n.matchScore}% requirement match</small><small>{n.message}</small><button className="text-link" onClick={()=>{const p=propertyById(n.propertyId);if(p)onSelect(p);onMarkNotificationRead(n.id);}}>View matching property</button></div>{!n.read&&<button className="btn btn-light btn-sm" onClick={()=>onMarkNotificationRead(n.id)}>Mark read</button>}</div>):<div className="empty-inline">No new matching properties yet. Save your requirements from Property Search to receive alerts.</div>}
+    </div>
     <div className="two-col"><div className="panel"><div className="panel-heading"><div><h2>My bookings</h2><p>Current meeting and rental requests.</p></div></div>
       {bookings.map((b:any)=><div className="booking-row" key={b.id}><div className="booking-icon"><CalendarDays/></div><div className="booking-info"><b>{propertyById(b.propertyId)?.title || "Property listing"}</b><small>{b.date} · {b.feeStatus}</small><span className={`status ${b.status==="Confirmed"?"green":"amber"}`}>{b.status}</span></div><button className="btn btn-light btn-sm" onClick={onPayment}><Wallet size={14}/> Demo payment</button></div>)}
     </div><div className="panel"><div className="panel-heading"><div><h2>Saved properties</h2><p>Your shortlist.</p></div></div>
