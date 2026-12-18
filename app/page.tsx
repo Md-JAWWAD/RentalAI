@@ -466,9 +466,48 @@ const updateTransaction = async (id: string) => {
 };
 
   const saveRequirement = async () => {
-    if (!currentUser) return;
-    try { await addDoc(collection(db, "requirements"), { tenantId: currentUser.uid, city: aiCity || "Karachi", area: location || queryText, minRent: aiMinRent || 0, maxRent: Number(maxRent) || 0, bedrooms: beds === "Any" ? 0 : Number(beds), propertyType: type === "Any" ? "" : type, facilities: aiFacilities, keyword: queryText || aiKeywords.join(" "), createdAt: serverTimestamp() }); flash("Your rental requirement has been saved. We will notify you about matching new listings while you are online."); }
-    catch (e: any) { flash("Could not save requirement: " + e.message); }
+    if (!currentUser) {
+      flash("Please sign in before saving rental requirements.");
+      return;
+    }
+
+    try {
+      const requirementRef = await addDoc(collection(db, "requirements"), {
+        tenantId: currentUser.uid,
+        city: aiCity || "Karachi",
+        area: location || queryText,
+        minRent: aiMinRent || 0,
+        maxRent: Number(maxRent) || 0,
+        bedrooms: beds === "Any" ? 0 : Number(beds),
+        propertyType: type === "Any" ? "" : type,
+        facilities: aiFacilities,
+        keyword: queryText || aiKeywords.join(" "),
+        createdAt: serverTimestamp(),
+      });
+
+      // Search existing listings immediately after the requirement is safely saved.
+      try {
+        const token = await currentUser.getIdToken();
+        const response = await fetch("/api/requirement-match", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ requirementId: requirementRef.id }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || "Existing property matching failed.");
+        }
+        flash(`Requirement saved. Checked ${data.checked} existing properties and created ${data.created} notification(s).`);
+      } catch (matchError: any) {
+        console.error("Existing property matching failed:", matchError);
+        flash("Requirement saved, but existing property alerts could not be generated. Please try again later.");
+      }
+    } catch (e: any) {
+      flash("Could not save requirement: " + e.message);
+    }
   };
   const onPayment = async () => {
     if (!currentUser || !bookings.length) { flash("Create a meeting or booking before recording a demo payment."); return; }
