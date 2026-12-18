@@ -25,6 +25,7 @@ type Property = {
   quality: string; facilities: string[]; image: string; video: string;
   owner: string; ownerId?: string; ownerRating: number; verified: boolean; available: boolean;
   description: string; match?: number; matchReasons?: string[];
+  landlordCompatibility?: number; landlordReasons?: string[];
 };
 type Booking = { id: number; propertyId: number; status: string; date: string; feeStatus: string; ownerId?: string; tenantId?: string; meetingId?: string };
 type Listing = Property & { pending?: boolean };
@@ -177,7 +178,17 @@ export default function Page() {
       const searchableText = (p.title + " " + p.description + " " + p.area + " " + (p.facilities || []).join(" ")).toLowerCase();
       const keywordMatches = aiKeywords.filter(k => searchableText.includes(k.toLowerCase()));
       if (keywordMatches.length) { score = Math.min(100, score + Math.min(5, keywordMatches.length)); reasons.push("Matches: " + keywordMatches.slice(0, 2).join(", ")); }
-      return { ...p, match: Math.max(1, Math.min(100, Math.round(score))), matchReasons: reasons.slice(0, 3) };
+      const propertyMatch = Math.max(1, Math.min(100, Math.round(score)));
+      // Landlord compatibility currently uses only stored rating and verification data.
+      // Responsiveness and booking history are intentionally excluded until reliable history is collected.
+      const ratingValue = Math.max(0, Math.min(5, Number(p.ownerRating) || 0));
+      const landlordTrust = Math.round((ratingValue / 5) * 80 + (p.verified ? 20 : 0));
+      const landlordCompatibility = Math.round(propertyMatch * 0.65 + landlordTrust * 0.35);
+      const landlordReasons: string[] = [];
+      if (p.verified) landlordReasons.push("Landlord/listing marked verified");
+      if (ratingValue > 0) landlordReasons.push("Existing landlord rating: " + ratingValue.toFixed(1) + "/5");
+      if (!p.verified) landlordReasons.push("Verification is still pending");
+      return { ...p, match: propertyMatch, matchReasons: reasons.slice(0, 3), landlordCompatibility, landlordReasons: landlordReasons.slice(0, 2) };
     });
     if (sort === "rent-low") list.sort((a,b) => a.rent-b.rent);
     else if (sort === "rent-high") list.sort((a,b) => b.rent-a.rent);
@@ -438,6 +449,7 @@ function PropertyCard({p,saved,onSave,onSelect}:any) {
       <div className="property-top"><div><div className="property-area"><MapPin size={13}/>{p.area}, {p.city}</div><h3>{p.title}</h3></div><div className="rating"><Star size={13} fill="currentColor"/>{p.ownerRating.toFixed(1)}</div></div>
       <div className="property-specs"><span><BedDouble size={15}/>{p.beds} beds</span><span><Bath size={15}/>{p.baths} baths</span><span><Ruler size={15}/>{p.size} sq yd</span></div>
       {p.matchReasons?.length > 0 && <div className="match-explanation"><small><b>Why this matches:</b> {p.matchReasons.join(" · ")}</small></div>}
+      {typeof p.landlordCompatibility === "number" && <div className="landlord-fit"><div><b>Tenant–landlord fit</b><strong>{p.landlordCompatibility}%</strong></div><small>{(p.landlordReasons || []).join(" · ")}</small><em>Based on current listing verification and landlord rating; not historical behaviour.</em></div>}
       <div className="card-footer"><div><b>{money(p.rent)}</b><small>/ month</small></div><button className="btn btn-outline btn-sm" onClick={onSelect}>View details <ArrowRight size={14}/></button></div>
     </div>
   </article>;
