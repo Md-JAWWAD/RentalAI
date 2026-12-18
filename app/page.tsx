@@ -24,7 +24,7 @@ type Property = {
   rent: number; beds: number; baths: number; size: number; type: string;
   quality: string; facilities: string[]; image: string; video: string;
   owner: string; ownerId?: string; ownerRating: number; verified: boolean; available: boolean;
-  description: string; match?: number;
+  description: string; match?: number; matchReasons?: string[];
 };
 type Booking = { id: number; propertyId: number; status: string; date: string; feeStatus: string; ownerId?: string; tenantId?: string; meetingId?: string };
 type Listing = Property & { pending?: boolean };
@@ -62,6 +62,9 @@ export default function Page() {
   const [aiBusy, setAiBusy] = useState(false);
   const [aiSummary, setAiSummary] = useState("");
   const [aiFacilities, setAiFacilities] = useState<string[]>([]);
+  const [aiMinRent, setAiMinRent] = useState(0);
+  const [aiCity, setAiCity] = useState("");
+  const [aiKeywords, setAiKeywords] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [meetings, setMeetings] = useState<any[]>([]);
@@ -148,16 +151,39 @@ export default function Page() {
     const q = queryText.toLowerCase();
     if (q) list = list.filter(p => `${p.title} ${p.area} ${p.neighborhood} ${p.type} ${(p.facilities || []).join(" ")}`.toLowerCase().includes(q));
     if (location) list = list.filter(p => p.area.toLowerCase().includes(location.toLowerCase()) || p.neighborhood.toLowerCase().includes(location.toLowerCase()));
+    if (aiCity) list = list.filter(p => !aiCity || p.city.toLowerCase().includes(aiCity.toLowerCase()));
+    if (aiMinRent > 0) list = list.filter(p => p.rent >= aiMinRent);
     list = list.filter(p => p.rent <= Number(maxRent || 999999999));
     if (beds !== "Any") list = list.filter(p => p.beds >= Number(beds));
     if (type !== "Any") list = list.filter(p => p.type === type);
     if (aiFacilities.length) list = list.filter(p => aiFacilities.every(f => (p.facilities || []).some(x => x.toLowerCase().includes(f.toLowerCase()))));
-    list = list.map(p => ({ ...p, match: Math.min(99, Math.round(65 + (p.verified ? 8 : 0) + ((p.ownerRating || 4) - 4) * 8 + (p.rent <= Number(maxRent) * .85 ? 8 : 0) + (beds !== "Any" && p.beds === Number(beds) ? 5 : 0) + aiFacilities.filter(f => (p.facilities || []).some(x => x.toLowerCase().includes(f.toLowerCase()))).length * 4)) }));
+    list = list.map(p => {
+      let score = 0;
+      const reasons: string[] = [];
+      const budgetMax = Number(maxRent || 999999999);
+      if (p.rent <= budgetMax && (!aiMinRent || p.rent >= aiMinRent)) { score += 30; reasons.push("Within your budget"); }
+      if (location && (p.area.toLowerCase().includes(location.toLowerCase()) || p.neighborhood.toLowerCase().includes(location.toLowerCase()))) { score += 25; reasons.push("Matches your preferred area"); }
+      else if (!location) score += 25;
+      if (beds !== "Any" && p.beds === Number(beds)) { score += 15; reasons.push("Exact bedroom match"); }
+      else if (beds !== "Any" && p.beds > Number(beds)) { score += 12; reasons.push("Meets your bedroom requirement"); }
+      else if (beds === "Any") score += 15;
+      if (type !== "Any" && p.type === type) { score += 10; reasons.push("Preferred property type"); }
+      else if (type === "Any") score += 10;
+      const matchedFacilities = aiFacilities.filter(f => (p.facilities || []).some(x => x.toLowerCase().includes(f.toLowerCase())));
+      if (aiFacilities.length) { score += 15 * matchedFacilities.length / aiFacilities.length; if (matchedFacilities.length) reasons.push("Has " + matchedFacilities.join(", ")); }
+      else score += 15;
+      if (p.verified) { score += 3; reasons.push("Verified listing"); }
+      if ((p.ownerRating || 0) >= 4.5) { score += 2; reasons.push("Highly rated landlord"); }
+      const searchableText = (p.title + " " + p.description + " " + p.area + " " + (p.facilities || []).join(" ")).toLowerCase();
+      const keywordMatches = aiKeywords.filter(k => searchableText.includes(k.toLowerCase()));
+      if (keywordMatches.length) { score = Math.min(100, score + Math.min(5, keywordMatches.length)); reasons.push("Matches: " + keywordMatches.slice(0, 2).join(", ")); }
+      return { ...p, match: Math.max(1, Math.min(100, Math.round(score))), matchReasons: reasons.slice(0, 3) };
+    });
     if (sort === "rent-low") list.sort((a,b) => a.rent-b.rent);
     else if (sort === "rent-high") list.sort((a,b) => b.rent-a.rent);
     else list.sort((a,b) => (b.match || 0)-(a.match || 0));
     return list;
-  }, [properties, queryText, location, maxRent, beds, type, sort, aiFacilities]);
+  }, [properties, queryText, location, maxRent, beds, type, sort, aiFacilities, aiMinRent, aiCity, aiKeywords]);
 
   const toggleSave = async (id: number) => {
     if (!currentUser) return;
@@ -185,6 +211,9 @@ export default function Page() {
       const f = data.filters;
       setQueryText("");
       setLocation(f.area || "");
+      setAiCity(f.city || "");
+      setAiMinRent(Number(f.minRent) || 0);
+      setAiKeywords(Array.isArray(f.keywords) ? f.keywords : []);
       if (f.maxRent) setMaxRent(String(f.maxRent));
       else if (f.minRent) setMaxRent("200000");
       if (f.bedrooms) setBeds(String(f.bedrooms));
@@ -409,6 +438,7 @@ function PropertyCard({p,saved,onSave,onSelect}:any) {
     <div className="property-body">
       <div className="property-top"><div><div className="property-area"><MapPin size={13}/>{p.area}, {p.city}</div><h3>{p.title}</h3></div><div className="rating"><Star size={13} fill="currentColor"/>{p.ownerRating.toFixed(1)}</div></div>
       <div className="property-specs"><span><BedDouble size={15}/>{p.beds} beds</span><span><Bath size={15}/>{p.baths} baths</span><span><Ruler size={15}/>{p.size} sq yd</span></div>
+      {p.matchReasons?.length > 0 && <div className="match-explanation"><small><b>Why this matches:</b> {p.matchReasons.join(" · ")}</small></div>}
       <div className="card-footer"><div><b>{money(p.rent)}</b><small>/ month</small></div><button className="btn btn-outline btn-sm" onClick={onSelect}>View details <ArrowRight size={14}/></button></div>
     </div>
   </article>;
@@ -446,7 +476,7 @@ function SearchScreen(props:any) {
         {voiceStatus && <small className="muted">{voiceStatus}</small>}
         <button className="btn btn-outline full-btn" onClick={onSaveRequirement}><FileText size={15}/> Save these requirements</button>
       </aside>
-      <div className="results-area"><div className="results-toolbar"><div><b>{properties.length} homes found</b><small>Match scores use listing details, verified status and owner ratings</small></div><select value={sort} onChange={e=>setSort(e.target.value)}><option value="match">Best match</option><option value="rent-low">Rent: low to high</option><option value="rent-high">Rent: high to low</option></select></div>
+      <div className="results-area"><div className="results-toolbar"><div><b>{properties.length} homes found</b><small>Explainable match scores use budget, location, bedrooms, facilities and listing trust signals</small></div><select value={sort} onChange={e=>setSort(e.target.value)}><option value="match">Best match</option><option value="rent-low">Rent: low to high</option><option value="rent-high">Rent: high to low</option></select></div>
         {properties.length ? <div className="property-grid">{properties.map((p:any)=><PropertyCard key={p.id} p={p} saved={saved.includes(p.id)} onSave={()=>onSave(p.id)} onSelect={()=>onSelect(p)}/>)}</div> : <div className="empty-state"><Search size={28}/><h3>No properties found</h3><p>Try increasing your budget or changing the filters.</p></div>}
       </div>
     </div>
