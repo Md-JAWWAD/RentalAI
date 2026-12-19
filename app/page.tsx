@@ -76,6 +76,8 @@ export default function Page() {
   const [newListing, setNewListing] = useState({ title: "", area: "", rent: "", beds: "2", baths: "2", size: "120", type: "Apartment", facilities: "", description: "" });
   const [descriptionBusy, setDescriptionBusy] = useState(false);
   const [screeningBusy, setScreeningBusy] = useState(false);
+  const [priceAnalysisBusy, setPriceAnalysisBusy] = useState(false);
+  const [priceAnalysis, setPriceAnalysis] = useState<any>(null);
   const [listingScreen, setListingScreen] = useState<{riskLevel:string;summary:string;flags:string[];duplicate:boolean;priceOutlier:boolean}|null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [review, setReview] = useState("");
@@ -262,6 +264,27 @@ export default function Page() {
       flash(error.message || "Could not run AI search.");
     } finally {
       setAiBusy(false);
+    }
+  };
+
+  const analyzeRentalPrice = async (property: Property) => {
+    if (!currentUser) { flash("Please sign in to analyze rental prices."); return; }
+    setPriceAnalysisBusy(true);
+    setPriceAnalysis(null);
+    try {
+      const token = await currentUser.getIdToken();
+      const response = await fetch("/api/ai-price-intelligence", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ propertyId: String(property.id) }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Rental price analysis failed.");
+      setPriceAnalysis(data);
+    } catch (error: any) {
+      flash(error.message || "Could not analyze this rental price.");
+    } finally {
+      setPriceAnalysisBusy(false);
     }
   };
 
@@ -582,7 +605,7 @@ const updateTransaction = async (id: string) => {
 </button><div className="avatar small">{(profile?.name || "U").slice(0,2).toUpperCase()}</div></div></header>
         <div className="content">
           {notice && <div className="toast"><CheckCircle2 size={17}/>{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
-          {selected ? <PropertyDetail property={selected} saved={saved.includes(selected.id)} onSave={() => toggleSave(selected.id)} onBack={() => setSelected(null)} onMeeting={() => requestMeeting(selected)} /> : screen === "home" ? <HomeScreen properties={properties} saved={saved} onSearch={goSearch} onVoice={startVoice} voiceStatus={voiceStatus} onSelect={setSelected} onSave={toggleSave}/> : screen === "search" ? <SearchScreen properties={filtered} query={queryText} setQuery={setQueryText} location={location} setLocation={setLocation} maxRent={maxRent} setMaxRent={setMaxRent} beds={beds} setBeds={setBeds} type={type} setType={setType} sort={sort} setSort={setSort} saved={saved} onSave={toggleSave} onSelect={setSelected} onVoice={startVoice} voiceStatus={voiceStatus} onSaveRequirement={saveRequirement} onAiSearch={runAiSearch} aiBusy={aiBusy} aiSummary={aiSummary}/> : screen === "landlord" && (profile?.role === "landlord" || profile?.role === "admin") ? <LandlordScreen properties={properties.filter(p => p.ownerId === currentUser.uid)} meetings={meetings.filter(m => m.ownerId === currentUser.uid)} onAdd={() => setShowAdd(true)} onToggle={updateAvailability} onMeeting={updateMeeting}/> : screen === "tenant" ? <TenantScreen notifications={notifications} onMarkNotificationRead={markNotificationRead} bookings={bookings.filter(b => b.tenantId === currentUser.uid)} savedProperties={savedProperties} propertyById={propertyById} onSelect={setSelected} onRemoveSave={toggleSave} review={review} setReview={setReview} rating={rating} setRating={setRating} onReview={onReview} onPayment={onPayment}/> : profile?.role === "admin" ? <AdminScreen properties={properties} setProperties={(updater:any) => { const next = typeof updater === "function" ? updater(properties) : updater; next.forEach((p:any) => { const old = properties.find(x => x.id === p.id); if (old && old.verified !== p.verified) updateDoc(doc(db,"properties",String(p.id)),{verified:p.verified}).catch((e:any)=>flash(e.message)); }); }} complaints={complaints} onComplaint={updateComplaint} transactions={transactions} onRefund={updateTransaction}/> : <div className="panel"><h2>Admin access required</h2><p>This area is available to accounts with the admin role. For the demo, change your user role to <code>admin</code> in the Firebase Console users collection.</p></div>}
+          {selected ? <PropertyDetail property={selected} saved={saved.includes(selected.id)} onSave={() => toggleSave(selected.id)} onBack={() => { setSelected(null); setPriceAnalysis(null); }} onMeeting={() => requestMeeting(selected)} onAnalyzePrice={() => analyzeRentalPrice(selected)} priceAnalysis={priceAnalysis} priceAnalysisBusy={priceAnalysisBusy} /> : screen === "home" ? <HomeScreen properties={properties} saved={saved} onSearch={goSearch} onVoice={startVoice} voiceStatus={voiceStatus} onSelect={setSelected} onSave={toggleSave}/> : screen === "search" ? <SearchScreen properties={filtered} query={queryText} setQuery={setQueryText} location={location} setLocation={setLocation} maxRent={maxRent} setMaxRent={setMaxRent} beds={beds} setBeds={setBeds} type={type} setType={setType} sort={sort} setSort={setSort} saved={saved} onSave={toggleSave} onSelect={setSelected} onVoice={startVoice} voiceStatus={voiceStatus} onSaveRequirement={saveRequirement} onAiSearch={runAiSearch} aiBusy={aiBusy} aiSummary={aiSummary}/> : screen === "landlord" && (profile?.role === "landlord" || profile?.role === "admin") ? <LandlordScreen properties={properties.filter(p => p.ownerId === currentUser.uid)} meetings={meetings.filter(m => m.ownerId === currentUser.uid)} onAdd={() => setShowAdd(true)} onToggle={updateAvailability} onMeeting={updateMeeting}/> : screen === "tenant" ? <TenantScreen notifications={notifications} onMarkNotificationRead={markNotificationRead} bookings={bookings.filter(b => b.tenantId === currentUser.uid)} savedProperties={savedProperties} propertyById={propertyById} onSelect={setSelected} onRemoveSave={toggleSave} review={review} setReview={setReview} rating={rating} setRating={setRating} onReview={onReview} onPayment={onPayment}/> : profile?.role === "admin" ? <AdminScreen properties={properties} setProperties={(updater:any) => { const next = typeof updater === "function" ? updater(properties) : updater; next.forEach((p:any) => { const old = properties.find(x => x.id === p.id); if (old && old.verified !== p.verified) updateDoc(doc(db,"properties",String(p.id)),{verified:p.verified}).catch((e:any)=>flash(e.message)); }); }} complaints={complaints} onComplaint={updateComplaint} transactions={transactions} onRefund={updateTransaction}/> : <div className="panel"><h2>Admin access required</h2><p>This area is available to accounts with the admin role. For the demo, change your user role to <code>admin</code> in the Firebase Console users collection.</p></div>}
         </div>
       </section>
       {showAdd && <div className="modal-backdrop" onClick={() => setShowAdd(false)}><div className="modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><h2>Add a property</h2><p>Create a listing saved to Firebase Firestore.</p></div><button className="icon-button" onClick={() => setShowAdd(false)}><X/></button></div><form className="form-grid" onSubmit={createListing}>
@@ -667,13 +690,34 @@ function SearchScreen(props:any) {
     </div>
   </>;
 }
-function PropertyDetail({property:p,saved,onSave,onBack,onMeeting}:any) {
+function PropertyDetail({property:p,saved,onSave,onBack,onMeeting,onAnalyzePrice,priceAnalysis,priceAnalysisBusy}:any) {
   return <div className="detail-page"><button className="back-link" onClick={onBack}>← Back to listings</button>
     <div className="detail-hero" style={{backgroundImage:`url("${p.image}")`}}><span className="image-tag"><BadgeCheck size={13}/> {p.verified?"Verified owner":"Verification pending"}</span><button className={`save-btn ${saved?"saved":""}`} onClick={onSave}><Heart fill={saved?"currentColor":"none"}/></button></div>
     <div className="detail-columns"><div className="detail-main"><div className="eyebrow">{p.type.toUpperCase()} · {p.quality.toUpperCase()}</div><h1>{p.title}</h1><div className="detail-location"><MapPin size={16}/>{p.area}, {p.city}</div>
       <div className="detail-specs"><span><BedDouble/>{p.beds} Bedrooms</span><span><Bath/>{p.baths} Bathrooms</span><span><Ruler/>{p.size} sq yd</span></div>
       <h3>About this property</h3><p className="body-copy">{p.description}</p>
-      <h3>Facilities</h3><div className="facility-list">{p.facilities.map((f:string)=><span key={f}><Check size={14}/>{f}</span>)}</div>
+      <h3>Rental price intelligence</h3>
+      <div className="panel price-intelligence-panel">
+        <div className="panel-heading"><div><b>Is this rent reasonable?</b><p>Compare the asking rent with similar active RentalAI listings.</p></div><Sparkles size={19}/></div>
+        <button className="btn btn-outline" onClick={onAnalyzePrice} disabled={priceAnalysisBusy}><Sparkles size={15}/>{priceAnalysisBusy ? "Analyzing rent..." : "Analyze rental price"}</button>
+        {priceAnalysis && <div className="price-analysis-result">
+          {priceAnalysis.status === "insufficient_data" ? <>
+            <b>Not enough comparable listings yet</b>
+            <p>{priceAnalysis.message}</p>
+            <small>{priceAnalysis.comparableCount} comparable listing(s) found.</small>
+          </> : <>
+            <div className="price-analysis-status"><b>{priceAnalysis.status === "below_market" ? "Below platform range" : priceAnalysis.status === "above_market" ? "Above platform range" : "Within platform range"}</b><span>{priceAnalysis.differencePercent > 0 ? "+" : ""}{priceAnalysis.differencePercent}% vs comparison median</span></div>
+            <div className="price-analysis-grid">
+              <div><small>Indicative range</small><b>{money(priceAnalysis.estimatedLow)} – {money(priceAnalysis.estimatedHigh)}</b></div>
+              <div><small>Comparison median</small><b>{money(priceAnalysis.medianRent)}</b></div>
+              <div><small>Comparable listings</small><b>{priceAnalysis.comparableCount}</b></div>
+            </div>
+            <p>{priceAnalysis.explanation}</p>
+          </>}
+          <small className="price-disclaimer">{priceAnalysis.source}. {priceAnalysis.disclaimer}</small>
+        </div>}
+      </div>
+      <h3>Facilities</h3><div className="facility-list">{(p.facilities || []).map((f:string)=><span key={f}><Check size={14}/>{f}</span>)}</div>
       <h3>Property video tour</h3><div className="video-frame"><iframe src={p.video} title="Sample property video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/><div className="video-caption"><Video size={14}/> Sample video embed — replace with the landlord's actual property tour.</div></div>
       <h3>Location</h3><div className="map-placeholder"><MapPin size={24}/><b>{p.area}, Karachi</b><small>Map preview placeholder. Connect a maps provider for live location.</small></div>
     </div><aside className="booking-card"><div className="eyebrow">MONTHLY RENT</div><div className="detail-price">{money(p.rent)}<small>/ month</small></div><div className="owner-box"><div className="avatar">{p.owner.split(" ").map((x:string)=>x[0]).join("").slice(0,2)}</div><div><b>{p.owner}</b><small><Star size={12} fill="currentColor"/> {p.ownerRating.toFixed(1)} landlord rating</small></div></div><div className="owner-verified">{p.verified?<><ShieldCheck size={15}/> Identity verified (demo record)</>:<><Clock size={15}/> Verification pending</>}</div><button className="btn btn-primary full-btn" onClick={onMeeting}>Request a meeting <ArrowRight size={16}/></button><p className="fine-print">No payment is taken in this demo. Confirm the property and owner details before making any real-world commitment.</p></aside></div>
