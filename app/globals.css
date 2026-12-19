@@ -122,3 +122,16 @@
 .price-analysis-result p{font-size:11px;line-height:1.55;color:#536158;margin:9px 0}
 .price-analysis-result .price-disclaimer{display:block;font-size:9px;color:#89948d;line-height:1.5;margin-top:10px}
 @media(max-width:520px){.price-analysis-grid{grid-template-columns:1fr}}
+
+/* Tenant-landlord viewing request conversations */
+.meeting-chat{margin:0 0 14px 48px;padding:12px;border:1px solid #e7ece8;border-radius:10px;background:#fbfcfb}
+.chat-messages{display:flex;flex-direction:column;gap:9px;max-height:240px;overflow:auto;margin-bottom:10px}
+.chat-message{max-width:85%;padding:9px 11px;border-radius:10px;background:#eef2ef;overflow-wrap:anywhere}
+.chat-message.sent{align-self:flex-end;background:#e7f3eb}
+.chat-message.received{align-self:flex-start}
+.chat-message b{display:block;font-size:10px;color:#34483b;margin-bottom:4px}
+.chat-message p{font-size:12px;line-height:1.45;color:#29372e;margin:0}
+.chat-message small{display:block;font-size:9px;color:#7c8980;margin-top:5px}
+.chat-compose{display:flex;gap:8px;align-items:center}
+.chat-compose input{flex:1;min-width:0;border:1px solid #dce5de;border-radius:8px;padding:10px 11px;font:inherit;font-size:12px;background:white}
+@media(max-width:600px){.meeting-chat{margin-left:0}.chat-message{max-width:95%}.chat-compose{align-items:stretch}.chat-compose .btn{white-space:nowrap}}
