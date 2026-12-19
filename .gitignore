@@ -5,6 +5,12 @@ dist/
 .env
 .env.*
 !.env.example
-!.env.local.example
 *.log
 .DS_Store
+
+# Firebase Admin private service-account credentials
+rentalai-service-account.json
+serviceAccountKey.json
+.vercel
+.env*
+

@@ -10,3 +10,128 @@
 .auth-screen{min-height:100vh;display:grid;place-items:center;padding:28px;background:radial-gradient(circle at 15% 15%,#e7f0ff 0,transparent 35%),#f6f8fc}
 .auth-card{width:min(100%,460px);background:#fff;border:1px solid #e6eaf0;border-radius:22px;padding:34px;box-shadow:0 18px 55px rgba(20,40,80,.09);display:flex;flex-direction:column;gap:15px}
 .auth-card h1{font-size:30px;line-height:1.15;margin:0;color:#15233b}.auth-card>p{margin:0 0 4px;color:#718096}.auth-brand{display:flex;align-items:center;gap:12px;margin-bottom:12px}.auth-brand b{font-size:22px}.auth-brand b span{color:#3978e8}.auth-brand small{display:block;color:#8190a5;font-size:12px}.auth-card label{display:flex;flex-direction:column;gap:7px;font-weight:600;font-size:13px;color:#334155}.auth-card input,.auth-card select{width:100%;border:1px solid #dce3ed;border-radius:10px;padding:12px 13px;font:inherit;background:#fff;color:#182338}.auth-card .btn{margin-top:4px}.auth-switch{border:0;background:transparent;color:#3474dc;font-weight:600;padding:8px;cursor:pointer}.auth-error{border-radius:9px;padding:10px 12px;background:#fff0f0;color:#b42318;font-size:13px}.auth-footnote{color:#8491a4;line-height:1.5;text-align:center}.auth-card button:disabled{opacity:.65;cursor:wait}
+
+/* Explainable AI property recommendation reasons */
+.match-explanation{margin-top:9px;padding:8px 10px;border-radius:8px;background:#f2f7f3;color:#476653;font-size:10px;line-height:1.5}.match-explanation small{font-size:10px}
+
+/* Tenant-landlord compatibility indicator */
+.landlord-fit{margin-top:8px;padding:9px 10px;border:1px solid #e5ebe7;border-radius:9px;background:#fbfdfb}.landlord-fit>div{display:flex;align-items:center;justify-content:space-between;gap:8px}.landlord-fit b{font-size:11px;color:#33443a}.landlord-fit strong{font-size:13px;color:#26734d}.landlord-fit small,.landlord-fit em{display:block;margin-top:4px;font-size:10px;line-height:1.4;color:#66756b;font-style:normal}
+
+/* Listing safety screening results */
+.listing-screen-result{margin-top:10px;padding:12px;border:1px solid #e5e9e6;border-radius:9px;background:#fbfcfb;color:#39483e;font-size:12px}.listing-screen-result>b{font-size:12px;letter-spacing:.02em}.listing-screen-result p{margin:6px 0;color:#657268;line-height:1.5}.listing-screen-result ul{margin:6px 0 0;padding-left:18px}.listing-screen-result li{margin:4px 0;line-height:1.4}
+
+/* Listing safety screening results */
+.listing-screen-result{margin-top:10px;padding:12px;border:1px solid #e5e9e6;border-radius:9px;background:#fbfcfb;color:#39483e;font-size:12px}.listing-screen-result>b{font-size:12px;letter-spacing:.02em}.listing-screen-result p{margin:6px 0;color:#657268;line-height:1.5}.listing-screen-result ul{margin:6px 0 0;padding-left:18px}.listing-screen-result li{margin:4px 0;line-height:1.4}
+
+.notification-button {
+  position: relative;
+  cursor: pointer;
+}
+
+.notification-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 20px;
+  background: #e5484d;
+  color: white;
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid white;
+}
+
+/* Tenant property notification section */
+.saved-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 4px;
+  border-top: 1px solid #edf1ed;
+}
+
+.saved-row .booking-icon {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: #eaf4ed;
+  color: #247548;
+  display: grid;
+  place-items: center;
+}
+
+.saved-row .booking-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.saved-row > div:not(.booking-icon) {
+  flex: 1;
+  min-width: 0;
+}
+
+.saved-row b {
+  font-size: 13px;
+  color: #24352b;
+}
+
+.saved-row small {
+  display: block;
+  font-size: 11px;
+  color: #7b887f;
+  margin: 5px 0;
+  line-height: 1.5;
+}
+
+.saved-row .btn {
+  flex-shrink: 0;
+}
+
+.panel-heading {
+  align-items: center;
+  gap: 12px;
+}
+
+.soft-tag {
+  white-space: nowrap;
+  font-size: 10px;
+  padding: 7px 11px;
+  font-weight: 600;
+}
+
+/* AI rental price intelligence */
+.price-intelligence-panel{margin:12px 0 22px;padding:16px;border:1px solid #e4ebe6;border-radius:12px;background:#fbfdfb}
+.price-intelligence-panel .panel-heading{display:flex;justify-content:space-between;margin-bottom:12px}
+.price-intelligence-panel .panel-heading b{font-size:13px}
+.price-intelligence-panel .panel-heading p{font-size:10px;color:#7b887f;margin:4px 0 0}
+.price-analysis-result{margin-top:13px;padding-top:12px;border-top:1px solid #e7ede8}
+.price-analysis-status{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px}
+.price-analysis-status b{color:#28724f}
+.price-analysis-status span{color:#64736a}
+.price-analysis-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:13px 0}
+.price-analysis-grid>div{padding:10px;background:#f0f5f1;border-radius:8px;min-width:0}
+.price-analysis-grid small,.price-analysis-grid b{display:block}
+.price-analysis-grid small{font-size:9px;color:#748078;margin-bottom:5px}
+.price-analysis-grid b{font-size:11px;overflow-wrap:anywhere}
+.price-analysis-result p{font-size:11px;line-height:1.55;color:#536158;margin:9px 0}
+.price-analysis-result .price-disclaimer{display:block;font-size:9px;color:#89948d;line-height:1.5;margin-top:10px}
+@media(max-width:520px){.price-analysis-grid{grid-template-columns:1fr}}
+
+/* Tenant-landlord viewing request conversations */
+.meeting-chat{margin:0 0 14px 48px;padding:12px;border:1px solid #e7ece8;border-radius:10px;background:#fbfcfb}
+.chat-messages{display:flex;flex-direction:column;gap:9px;max-height:240px;overflow:auto;margin-bottom:10px}
+.chat-message{max-width:85%;padding:9px 11px;border-radius:10px;background:#eef2ef;overflow-wrap:anywhere}
+.chat-message.sent{align-self:flex-end;background:#e7f3eb}
+.chat-message.received{align-self:flex-start}
+.chat-message b{display:block;font-size:10px;color:#34483b;margin-bottom:4px}
+.chat-message p{font-size:12px;line-height:1.45;color:#29372e;margin:0}
+.chat-message small{display:block;font-size:9px;color:#7c8980;margin-top:5px}
+.chat-compose{display:flex;gap:8px;align-items:center}
+.chat-compose input{flex:1;min-width:0;border:1px solid #dce5de;border-radius:8px;padding:10px 11px;font:inherit;font-size:12px;background:white}
+@media(max-width:600px){.meeting-chat{margin-left:0}.chat-message{max-width:95%}.chat-compose{align-items:stretch}.chat-compose .btn{white-space:nowrap}}
