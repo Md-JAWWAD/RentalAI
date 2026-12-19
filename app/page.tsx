@@ -74,6 +74,8 @@ export default function Page() {
   const [notice, setNotice] = useState("");
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [meetings, setMeetings] = useState<any[]>([]);
+  const [meetingMessages, setMeetingMessages] = useState<any[]>([]);
+  const [messageDrafts, setMessageDrafts] = useState<Record<string,string>>({});
   const [complaints, setComplaints] = useState<any[]>([]);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -147,6 +149,9 @@ export default function Page() {
     unsubs.push(onSnapshot(query(collection(db, "meetings"), where("ownerId", "==", uid)), snap => {
       setMeetings(prev => mergeById(prev, snap.docs.map(d => ({ ...d.data(), id: Number(d.id), property: d.data().propertyTitle, tenant: d.data().tenantName, date: d.data().scheduledAt, status: titleCase(d.data().status) }))));
     }, err => flashError(err.message)));
+    const applyMessages = (snap:any) => setMeetingMessages(prev => mergeById(prev, snap.docs.map((d:any)=>({ ...d.data(), id:d.id }))));
+    unsubs.push(onSnapshot(query(collection(db, "meetingMessages"), where("tenantId", "==", uid)), applyMessages, err => flashError(err.message)));
+    unsubs.push(onSnapshot(query(collection(db, "meetingMessages"), where("ownerId", "==", uid)), applyMessages, err => flashError(err.message)));
     unsubs.push(onSnapshot(
   collection(db, "users", uid, "notifications"),
   snap => {
@@ -415,6 +420,23 @@ export default function Page() {
     } catch (err: any) { flash("Could not create meeting: " + err.message); }
   };
 
+  const sendMeetingMessage = async (meeting:any) => {
+    if (!currentUser || !profile) return;
+    const meetingId = String(meeting.id);
+    const message = (messageDrafts[meetingId] || "").trim();
+    if (!message) return;
+    if (message.length > 1000) { flash("Messages must be 1,000 characters or fewer."); return; }
+    try {
+      await addDoc(collection(db, "meetingMessages"), {
+        meetingId, tenantId: meeting.tenantId, ownerId: meeting.ownerId,
+        senderId: currentUser.uid, senderName: profile.name || currentUser.displayName || "RentalAI user",
+        text: message, createdAt: serverTimestamp()
+      });
+      setMessageDrafts(prev => ({...prev, [meetingId]:""}));
+      flash("Message sent.");
+    } catch (e:any) { flash("Could not send message: " + e.message); }
+  };
+
   const updateMeeting = async (id: number, status: string) => {
     const normalized = status.toLowerCase();
     try {
@@ -666,7 +688,7 @@ const updateTransaction = async (id: string) => {
 </button><div className="avatar small">{(profile?.name || "U").slice(0,2).toUpperCase()}</div></div></header>
         <div className="content">
           {notice && <div className="toast"><CheckCircle2 size={17}/>{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
-          {selected ? <PropertyDetail property={selected} saved={saved.includes(selected.id)} onSave={() => toggleSave(selected.id)} onBack={() => { setSelected(null); setPriceAnalysis(null); }} onMeeting={() => requestMeeting(selected)} onAnalyzePrice={() => analyzeRentalPrice(selected)} priceAnalysis={priceAnalysis} priceAnalysisBusy={priceAnalysisBusy} /> : screen === "home" ? <HomeScreen properties={properties} saved={saved} onSearch={goSearch} onVoice={startVoice} voiceStatus={voiceStatus} onSelect={setSelected} onSave={toggleSave}/> : screen === "search" ? <SearchScreen properties={filtered} query={queryText} setQuery={setQueryText} location={location} setLocation={setLocation} maxRent={maxRent} setMaxRent={setMaxRent} beds={beds} setBeds={setBeds} type={type} setType={setType} sort={sort} setSort={setSort} saved={saved} onSave={toggleSave} onSelect={setSelected} onVoice={startVoice} voiceStatus={voiceStatus} onSaveRequirement={saveRequirement} onAiSearch={runAiSearch} aiBusy={aiBusy} aiSummary={aiSummary}/> : screen === "landlord" && (profile?.role === "landlord" || profile?.role === "admin") ? <LandlordScreen properties={properties.filter(p => p.ownerId === currentUser.uid)} meetings={meetings.filter(m => m.ownerId === currentUser.uid)} bookings={bookings.filter(b => b.ownerId === currentUser.uid)} onAdd={() => setShowAdd(true)} onToggle={updateAvailability} onMeeting={updateMeeting}/> : screen === "tenant" ? <TenantScreen notifications={notifications} onMarkNotificationRead={markNotificationRead} meetings={meetings.filter(m => m.tenantId === currentUser.uid)} recommendations={recommendedProperties} recommendationsBusy={recommendationsBusy} recommendationsMessage={recommendationsMessage} onLoadRecommendations={loadRecommendations} bookings={bookings.filter(b => b.tenantId === currentUser.uid)} savedProperties={savedProperties} propertyById={propertyById} onSelect={setSelected} onRemoveSave={toggleSave} review={review} setReview={setReview} rating={rating} setRating={setRating} onReview={onReview} onPayment={onPayment}/> : profile?.role === "admin" ? <AdminScreen properties={properties} onModerate={moderateProperty} complaints={complaints} onComplaint={updateComplaint} transactions={transactions} onRefund={updateTransaction}/> : <div className="panel"><h2>Admin access required</h2><p>This area is available to accounts with the admin role. For the demo, change your user role to <code>admin</code> in the Firebase Console users collection.</p></div>}
+          {selected ? <PropertyDetail property={selected} saved={saved.includes(selected.id)} onSave={() => toggleSave(selected.id)} onBack={() => { setSelected(null); setPriceAnalysis(null); }} onMeeting={() => requestMeeting(selected)} onAnalyzePrice={() => analyzeRentalPrice(selected)} priceAnalysis={priceAnalysis} priceAnalysisBusy={priceAnalysisBusy} /> : screen === "home" ? <HomeScreen properties={properties} saved={saved} onSearch={goSearch} onVoice={startVoice} voiceStatus={voiceStatus} onSelect={setSelected} onSave={toggleSave}/> : screen === "search" ? <SearchScreen properties={filtered} query={queryText} setQuery={setQueryText} location={location} setLocation={setLocation} maxRent={maxRent} setMaxRent={setMaxRent} beds={beds} setBeds={setBeds} type={type} setType={setType} sort={sort} setSort={setSort} saved={saved} onSave={toggleSave} onSelect={setSelected} onVoice={startVoice} voiceStatus={voiceStatus} onSaveRequirement={saveRequirement} onAiSearch={runAiSearch} aiBusy={aiBusy} aiSummary={aiSummary}/> : screen === "landlord" && (profile?.role === "landlord" || profile?.role === "admin") ? <LandlordScreen properties={properties.filter(p => p.ownerId === currentUser.uid)} meetings={meetings.filter(m => m.ownerId === currentUser.uid)} bookings={bookings.filter(b => b.ownerId === currentUser.uid)} onAdd={() => setShowAdd(true)} onToggle={updateAvailability} onMeeting={updateMeeting} meetingMessages={meetingMessages} messageDrafts={messageDrafts} setMessageDrafts={setMessageDrafts} onSendMessage={sendMeetingMessage}/> : screen === "tenant" ? <TenantScreen notifications={notifications} onMarkNotificationRead={markNotificationRead} meetings={meetings.filter(m => m.tenantId === currentUser.uid)} recommendations={recommendedProperties} recommendationsBusy={recommendationsBusy} recommendationsMessage={recommendationsMessage} onLoadRecommendations={loadRecommendations} bookings={bookings.filter(b => b.tenantId === currentUser.uid)} savedProperties={savedProperties} propertyById={propertyById} onSelect={setSelected} onRemoveSave={toggleSave} review={review} setReview={setReview} rating={rating} setRating={setRating} onReview={onReview} onPayment={onPayment} meetingMessages={meetingMessages} messageDrafts={messageDrafts} setMessageDrafts={setMessageDrafts} onSendMessage={sendMeetingMessage}/> : profile?.role === "admin" ? <AdminScreen properties={properties} onModerate={moderateProperty} complaints={complaints} onComplaint={updateComplaint} transactions={transactions} onRefund={updateTransaction}/> : <div className="panel"><h2>Admin access required</h2><p>This area is available to accounts with the admin role. For the demo, change your user role to <code>admin</code> in the Firebase Console users collection.</p></div>}
         </div>
       </section>
       {showAdd && <div className="modal-backdrop" onClick={() => setShowAdd(false)}><div className="modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><h2>Add a property</h2><p>Create a listing saved to Firebase Firestore.</p></div><button className="icon-button" onClick={() => setShowAdd(false)}><X/></button></div><form className="form-grid" onSubmit={createListing}>
@@ -784,7 +806,7 @@ function PropertyDetail({property:p,saved,onSave,onBack,onMeeting,onAnalyzePrice
     </div><aside className="booking-card"><div className="eyebrow">MONTHLY RENT</div><div className="detail-price">{money(p.rent)}<small>/ month</small></div><div className="owner-box"><div className="avatar">{p.owner.split(" ").map((x:string)=>x[0]).join("").slice(0,2)}</div><div><b>{p.owner}</b><small><Star size={12} fill="currentColor"/> {p.ownerRating.toFixed(1)} landlord rating</small></div></div><div className="owner-verified">{p.verified?<><ShieldCheck size={15}/> Identity verified (demo record)</>:<><Clock size={15}/> Verification pending</>}</div><button className="btn btn-primary full-btn" onClick={onMeeting}>Request a meeting <ArrowRight size={16}/></button><p className="fine-print">No payment is taken in this demo. Confirm the property and owner details before making any real-world commitment.</p></aside></div>
   </div>;
 }
-function LandlordScreen({properties,meetings,bookings,onAdd,onToggle,onMeeting}:any) {
+function LandlordScreen({properties,meetings,bookings,onAdd,onToggle,onMeeting,meetingMessages,messageDrafts,setMessageDrafts,onSendMessage}:any) {
   const availableProperties = properties.filter((p:any)=>p.available);
   const unavailableProperties = properties.length - availableProperties.length;
   const monthlyAskingRent = availableProperties.reduce((sum:number,p:any)=>sum+(Number(p.rent)||0),0);
@@ -810,7 +832,7 @@ function LandlordScreen({properties,meetings,bookings,onAdd,onToggle,onMeeting}:
     <div className="panel"><div className="panel-heading"><div><h2>Meeting requests</h2><p>Review and update tenant meeting requests.</p></div><span className="soft-tag">{pendingMeetings} pending</span></div><div className="meeting-list">{meetings.length ? meetings.map((m:any)=><div className="meeting-row" key={m.id}><div className="meeting-icon"><CalendarDays/></div><div className="meeting-info"><b>{m.property}</b><small>{m.tenant} · {m.date}</small></div><span className={`status ${m.status==="Confirmed"?"green":"amber"}`}>{m.status}</span><div className="meeting-actions"><button className="btn btn-light btn-sm" onClick={()=>onMeeting(m.id,"Confirmed")}><Check size={14}/> Confirm</button><button className="btn btn-light btn-sm" onClick={()=>onMeeting(m.id,"Declined")}><X size={14}/> Decline</button></div></div>):<div className="empty-inline">No tenant viewing requests yet. Your requests will appear here when tenants ask to view your properties.</div>}</div></div>
   </>;
 }
-function TenantScreen({notifications,onMarkNotificationRead,meetings,recommendations,recommendationsBusy,recommendationsMessage,onLoadRecommendations,bookings,savedProperties,propertyById,onSelect,onRemoveSave,review,setReview,rating,setRating,onReview,onPayment}:any) {
+function TenantScreen({notifications,onMarkNotificationRead,meetings,recommendations,recommendationsBusy,recommendationsMessage,onLoadRecommendations,bookings,savedProperties,propertyById,onSelect,onRemoveSave,review,setReview,rating,setRating,onReview,onPayment,meetingMessages,messageDrafts,setMessageDrafts,onSendMessage}:any) {
   return <>
     <SectionHeading eyebrow="TENANT WORKSPACE" title="Your rental journey" description="Track saved homes, meeting requests, bookings and feedback."/>
     <div className="metric-grid"><Metric icon={<Heart/>} label="Saved homes" value={savedProperties.length}/><Metric icon={<CalendarDays/>} label="Viewing requests" value={meetings.length}/><Metric icon={<Wallet/>} label="Rental bookings" value={bookings.length}/><Metric icon={<Bell/>} label="Unread alerts" value={notifications.filter((n:any)=>!n.read).length}/></div>
