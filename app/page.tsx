@@ -65,6 +65,9 @@ export default function Page() {
   const [aiSummary, setAiSummary] = useState("");
   const [aiFacilities, setAiFacilities] = useState<string[]>([]);
   const [aiMinRent, setAiMinRent] = useState(0);
+  const [aiBathrooms, setAiBathrooms] = useState(0);
+  const [aiMinSize, setAiMinSize] = useState(0);
+  const [aiMaxSize, setAiMaxSize] = useState(0);
   const [aiCity, setAiCity] = useState("");
   const [aiKeywords, setAiKeywords] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
@@ -182,6 +185,9 @@ export default function Page() {
     if (aiMinRent > 0) list = list.filter(p => p.rent >= aiMinRent);
     list = list.filter(p => p.rent <= Number(maxRent || 999999999));
     if (beds !== "Any") list = list.filter(p => p.beds >= Number(beds));
+    if (aiBathrooms > 0) list = list.filter(p => p.baths >= aiBathrooms);
+    if (aiMinSize > 0) list = list.filter(p => p.size >= aiMinSize);
+    if (aiMaxSize > 0) list = list.filter(p => p.size <= aiMaxSize);
     if (type !== "Any") list = list.filter(p => p.type === type);
     // Requested facilities contribute to the match score instead of excluding partial matches.
     list = list.map(p => {
@@ -194,6 +200,8 @@ export default function Page() {
       if (beds !== "Any" && p.beds === Number(beds)) { score += 15; reasons.push("Exact bedroom match"); }
       else if (beds !== "Any" && p.beds > Number(beds)) { score += 12; reasons.push("Meets your bedroom requirement"); }
       else if (beds === "Any") score += 15;
+      if (aiBathrooms > 0 && p.baths >= aiBathrooms) reasons.push("Meets bathroom requirement");
+      if ((aiMinSize > 0 || aiMaxSize > 0) && p.size >= (aiMinSize || 0) && (!aiMaxSize || p.size <= aiMaxSize)) reasons.push("Within requested property size");
       if (type !== "Any" && p.type === type) { score += 10; reasons.push("Preferred property type"); }
       else if (type === "Any") score += 10;
       const matchedFacilities = aiFacilities.filter(f => (p.facilities || []).some(x => x.toLowerCase().includes(f.toLowerCase())));
@@ -220,7 +228,7 @@ export default function Page() {
     else if (sort === "rent-high") list.sort((a,b) => b.rent-a.rent);
     else list.sort((a,b) => (b.match || 0)-(a.match || 0));
     return list;
-  }, [properties, queryText, location, maxRent, beds, type, sort, aiFacilities, aiMinRent, aiCity, aiKeywords]);
+  }, [properties, queryText, location, maxRent, beds, type, sort, aiFacilities, aiMinRent, aiBathrooms, aiMinSize, aiMaxSize, aiCity, aiKeywords]);
 
 
 
@@ -252,12 +260,15 @@ export default function Page() {
       setLocation(f.area || "");
       setAiCity(f.city || "");
       setAiMinRent(Number(f.minRent) || 0);
+      setAiBathrooms(Number(f.bathrooms) || 0);
+      setAiMinSize(Number(f.minSize) || 0);
+      setAiMaxSize(Number(f.maxSize) || 0);
       setAiKeywords(Array.isArray(f.keywords) ? f.keywords : []);
       setMaxRent(f.maxRent ? String(f.maxRent) : "200000");
       setBeds(f.bedrooms ? String(f.bedrooms) : "Any");
       setType(f.propertyType || "Any");
       setAiFacilities(Array.isArray(f.facilities) ? f.facilities : []);
-      setAiSummary(`AI understood: ${[f.area, f.bedrooms ? f.bedrooms + " bedrooms" : "", f.maxRent ? "up to " + money(f.maxRent) : "", f.propertyType, ...(f.facilities || [])].filter(Boolean).join(" • ") || "general rental preferences"}`);
+      setAiSummary(`AI understood: ${[f.city, f.area, f.bedrooms ? f.bedrooms + "+ bedrooms" : "", f.bathrooms ? f.bathrooms + "+ bathrooms" : "", f.minRent ? "from " + money(f.minRent) : "", f.maxRent ? "up to " + money(f.maxRent) : "", f.minSize ? f.minSize + "+ sq yd" : "", f.maxSize ? "up to " + f.maxSize + " sq yd" : "", f.propertyType, ...(f.facilities || [])].filter(Boolean).join(" • ") || "general rental preferences"}`);
       setVoiceStatus("AI search filters applied. Results are ranked using listing data.");
       setScreen("search");
     } catch (error: any) {
