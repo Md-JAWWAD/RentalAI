@@ -10,7 +10,12 @@ export async function verifyRequestUser(request: NextRequest) {
 
   try {
     return await getAdminAuth().verifyIdToken(token, true);
-  } catch {
+  } catch (error: any) {
+    // Log only the verification error metadata. Never log the ID token.
+    console.error("Firebase ID token verification failed:", {
+      code: error?.code || "unknown",
+      message: error?.message || "No error message"
+    });
     return null;
   }
 }
