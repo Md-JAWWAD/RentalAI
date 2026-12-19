@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminAuth, getAdminDb } from "../../../lib/firebase-admin";
+import { getAdminDb } from "../../../lib/firebase-admin";
+import { readJsonObject, verifyRequestUser } from "../../../lib/api-security";
 
 export const runtime = "nodejs";
 
@@ -11,18 +12,12 @@ function median(values: number[]) {
 
 export async function POST(request: NextRequest) {
   try {
-    const authorization = request.headers.get("authorization") || "";
-    const idToken = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-    if (!idToken) return NextResponse.json({ error: "Please sign in to analyze rental prices." }, { status: 401 });
+    const authenticatedUser = await verifyRequestUser(request);
+    if (!authenticatedUser) return NextResponse.json({ error: "Your session could not be verified. Please sign in again." }, { status: 401 });
 
-    try {
-      await getAdminAuth().verifyIdToken(idToken);
-    } catch {
-      return NextResponse.json({ error: "Your session could not be verified. Please sign in again." }, { status: 401 });
-    }
-
-    const body = await request.json();
-    const propertyId = typeof body.propertyId === "string" ? body.propertyId.trim() : String(body.propertyId || "");
+    const body = await readJsonObject(request, 4 * 1024);
+    if (!body) return NextResponse.json({ error: "The request body is invalid or too large." }, { status: 400 });
+    const propertyId = typeof body.propertyId === "string" ? body.propertyId.trim() : typeof body.propertyId === "number" ? String(body.propertyId) : "";
     if (!propertyId || propertyId.length > 150) return NextResponse.json({ error: "A valid property ID is required." }, { status: 400 });
 
     const db = getAdminDb();
