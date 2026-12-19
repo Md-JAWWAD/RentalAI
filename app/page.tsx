@@ -27,6 +27,7 @@ type Property = {
   description: string; match?: number; matchReasons?: string[];
   landlordCompatibility?: number; landlordReasons?: string[];
   riskLevel?: "low" | "medium" | "high"; riskFlags?: string[]; riskSummary?: string;
+  moderationStatus?: "pending" | "approved" | "rejected"; moderationReason?: string; reviewedBy?: string;
 };
 type Booking = { id: number; propertyId: number; status: string; date: string; feeStatus: string; ownerId?: string; tenantId?: string; meetingId?: string };
 type Listing = Property & { pending?: boolean };
@@ -433,6 +434,23 @@ export default function Page() {
     catch (e: any) { flash("Could not update complaint: " + e.message); }
   };
 
+  const moderateProperty = async (id: number, decision: "approved" | "rejected", reason: string) => {
+    if (!currentUser || profile?.role !== "admin") { flash("Administrator access is required."); return; }
+    if (decision === "rejected" && !reason.trim()) { flash("Please enter a reason before rejecting this listing."); return; }
+    try {
+      await updateDoc(doc(db, "properties", String(id)), {
+        verified: decision === "approved",
+        moderationStatus: decision,
+        moderationReason: reason.trim().slice(0, 500),
+        reviewedBy: currentUser.uid,
+        reviewedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      setProperties(prev => prev.map(p => p.id === id ? { ...p, verified: decision === "approved", moderationStatus: decision, moderationReason: reason.trim(), reviewedBy: currentUser.uid } : p));
+      flash(decision === "approved" ? "Listing approved and marked verified." : "Listing rejected and verification withheld.");
+    } catch (e: any) { flash("Could not save moderation decision: " + e.message); }
+  };
+
 const updateTransaction = async (id: string) => {
   if (!currentUser) {
     flash("Please log in first.");
@@ -648,7 +666,7 @@ const updateTransaction = async (id: string) => {
 </button><div className="avatar small">{(profile?.name || "U").slice(0,2).toUpperCase()}</div></div></header>
         <div className="content">
           {notice && <div className="toast"><CheckCircle2 size={17}/>{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
-          {selected ? <PropertyDetail property={selected} saved={saved.includes(selected.id)} onSave={() => toggleSave(selected.id)} onBack={() => { setSelected(null); setPriceAnalysis(null); }} onMeeting={() => requestMeeting(selected)} onAnalyzePrice={() => analyzeRentalPrice(selected)} priceAnalysis={priceAnalysis} priceAnalysisBusy={priceAnalysisBusy} /> : screen === "home" ? <HomeScreen properties={properties} saved={saved} onSearch={goSearch} onVoice={startVoice} voiceStatus={voiceStatus} onSelect={setSelected} onSave={toggleSave}/> : screen === "search" ? <SearchScreen properties={filtered} query={queryText} setQuery={setQueryText} location={location} setLocation={setLocation} maxRent={maxRent} setMaxRent={setMaxRent} beds={beds} setBeds={setBeds} type={type} setType={setType} sort={sort} setSort={setSort} saved={saved} onSave={toggleSave} onSelect={setSelected} onVoice={startVoice} voiceStatus={voiceStatus} onSaveRequirement={saveRequirement} onAiSearch={runAiSearch} aiBusy={aiBusy} aiSummary={aiSummary}/> : screen === "landlord" && (profile?.role === "landlord" || profile?.role === "admin") ? <LandlordScreen properties={properties.filter(p => p.ownerId === currentUser.uid)} meetings={meetings.filter(m => m.ownerId === currentUser.uid)} bookings={bookings.filter(b => b.ownerId === currentUser.uid)} onAdd={() => setShowAdd(true)} onToggle={updateAvailability} onMeeting={updateMeeting}/> : screen === "tenant" ? <TenantScreen notifications={notifications} onMarkNotificationRead={markNotificationRead} meetings={meetings.filter(m => m.tenantId === currentUser.uid)} recommendations={recommendedProperties} recommendationsBusy={recommendationsBusy} recommendationsMessage={recommendationsMessage} onLoadRecommendations={loadRecommendations} bookings={bookings.filter(b => b.tenantId === currentUser.uid)} savedProperties={savedProperties} propertyById={propertyById} onSelect={setSelected} onRemoveSave={toggleSave} review={review} setReview={setReview} rating={rating} setRating={setRating} onReview={onReview} onPayment={onPayment}/> : profile?.role === "admin" ? <AdminScreen properties={properties} setProperties={(updater:any) => { const next = typeof updater === "function" ? updater(properties) : updater; next.forEach((p:any) => { const old = properties.find(x => x.id === p.id); if (old && old.verified !== p.verified) updateDoc(doc(db,"properties",String(p.id)),{verified:p.verified}).catch((e:any)=>flash(e.message)); }); }} complaints={complaints} onComplaint={updateComplaint} transactions={transactions} onRefund={updateTransaction}/> : <div className="panel"><h2>Admin access required</h2><p>This area is available to accounts with the admin role. For the demo, change your user role to <code>admin</code> in the Firebase Console users collection.</p></div>}
+          {selected ? <PropertyDetail property={selected} saved={saved.includes(selected.id)} onSave={() => toggleSave(selected.id)} onBack={() => { setSelected(null); setPriceAnalysis(null); }} onMeeting={() => requestMeeting(selected)} onAnalyzePrice={() => analyzeRentalPrice(selected)} priceAnalysis={priceAnalysis} priceAnalysisBusy={priceAnalysisBusy} /> : screen === "home" ? <HomeScreen properties={properties} saved={saved} onSearch={goSearch} onVoice={startVoice} voiceStatus={voiceStatus} onSelect={setSelected} onSave={toggleSave}/> : screen === "search" ? <SearchScreen properties={filtered} query={queryText} setQuery={setQueryText} location={location} setLocation={setLocation} maxRent={maxRent} setMaxRent={setMaxRent} beds={beds} setBeds={setBeds} type={type} setType={setType} sort={sort} setSort={setSort} saved={saved} onSave={toggleSave} onSelect={setSelected} onVoice={startVoice} voiceStatus={voiceStatus} onSaveRequirement={saveRequirement} onAiSearch={runAiSearch} aiBusy={aiBusy} aiSummary={aiSummary}/> : screen === "landlord" && (profile?.role === "landlord" || profile?.role === "admin") ? <LandlordScreen properties={properties.filter(p => p.ownerId === currentUser.uid)} meetings={meetings.filter(m => m.ownerId === currentUser.uid)} bookings={bookings.filter(b => b.ownerId === currentUser.uid)} onAdd={() => setShowAdd(true)} onToggle={updateAvailability} onMeeting={updateMeeting}/> : screen === "tenant" ? <TenantScreen notifications={notifications} onMarkNotificationRead={markNotificationRead} meetings={meetings.filter(m => m.tenantId === currentUser.uid)} recommendations={recommendedProperties} recommendationsBusy={recommendationsBusy} recommendationsMessage={recommendationsMessage} onLoadRecommendations={loadRecommendations} bookings={bookings.filter(b => b.tenantId === currentUser.uid)} savedProperties={savedProperties} propertyById={propertyById} onSelect={setSelected} onRemoveSave={toggleSave} review={review} setReview={setReview} rating={rating} setRating={setRating} onReview={onReview} onPayment={onPayment}/> : profile?.role === "admin" ? <AdminScreen properties={properties} onModerate={moderateProperty} complaints={complaints} onComplaint={updateComplaint} transactions={transactions} onRefund={updateTransaction}/> : <div className="panel"><h2>Admin access required</h2><p>This area is available to accounts with the admin role. For the demo, change your user role to <code>admin</code> in the Firebase Console users collection.</p></div>}
         </div>
       </section>
       {showAdd && <div className="modal-backdrop" onClick={() => setShowAdd(false)}><div className="modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><h2>Add a property</h2><p>Create a listing saved to Firebase Firestore.</p></div><button className="icon-button" onClick={() => setShowAdd(false)}><X/></button></div><form className="form-grid" onSubmit={createListing}>
