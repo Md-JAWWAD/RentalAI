@@ -1,22 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonObject, verifyRequestUser } from "../../../lib/api-security";
+import { getAdminDb } from "../../../lib/firebase-admin";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
-    const authorization = request.headers.get("authorization") || "";
-    const idToken = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-    if (!idToken) return NextResponse.json({ error: "Please sign in to use the listing assistant." }, { status: 401 });
+    const authenticatedUser = await verifyRequestUser(request);
+    if (!authenticatedUser) {
+      return NextResponse.json({ error: "Your session could not be verified. Please sign in again." }, { status: 401 });
+    }
 
-    const firebaseApiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
-    if (!firebaseApiKey) return NextResponse.json({ error: "Firebase API key is missing from the server environment." }, { status: 500 });
-    const tokenResponse = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken }), cache: "no-store"
-    });
-    if (!tokenResponse.ok) return NextResponse.json({ error: "Your Firebase session could not be verified. Please sign in again." }, { status: 401 });
-    const tokenInfo = await tokenResponse.json();
-    if (!tokenInfo.users?.[0]?.localId || tokenInfo.users[0].disabled === true) {
-      return NextResponse.json({ error: "This account is invalid or disabled." }, { status: 401 });
+    const userSnapshot = await getAdminDb().collection("users").doc(authenticatedUser.uid).get();
+    const role = userSnapshot.data()?.role;
+    if (!userSnapshot.exists || (role !== "landlord" && role !== "admin")) {
+      return NextResponse.json({ error: "Only landlord accounts can use the listing assistant." }, { status: 403 });
+    }
+
+    const body = await readJsonObject(request, 8 * 1024);
+    if (!body) {
+      return NextResponse.json({ error: "The request body is invalid or too large." }, { status: 400 });
     }
 
     const apiKey = process.env.GROQ_API_KEY;
