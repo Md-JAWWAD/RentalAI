@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { FieldValue, getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
+import { FieldValue, getAdminDb } from "@/lib/firebase-admin";
+import { readJsonObject, verifyRequestUser } from "@/lib/api-security";
 
 export const runtime = "nodejs";
 
@@ -87,28 +88,21 @@ function scoreAndMatch(requirement: Requirement, property: Record<string, any>) 
 
 export async function POST(request: NextRequest) {
   try {
-    const authorization = request.headers.get("authorization") || "";
-    const idToken = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-    if (!idToken) {
-      return NextResponse.json({ error: "Please sign in to match your rental requirement." }, { status: 401 });
-    }
-
-    const adminAuth = getAdminAuth();
-    const adminDb = getAdminDb();
-    let decodedToken;
-    try {
-      decodedToken = await adminAuth.verifyIdToken(idToken);
-    } catch {
+    const authenticatedUser = await verifyRequestUser(request);
+    if (!authenticatedUser) {
       return NextResponse.json({ error: "Your session could not be verified. Please sign in again." }, { status: 401 });
     }
 
-    const body = await request.json().catch(() => ({}));
+    const adminDb = getAdminDb();
+    const body = await readJsonObject(request, 4 * 1024);
+    if (!body) return NextResponse.json({ error: "The request body is invalid or too large." }, { status: 400 });
     const requirementId = typeof body.requirementId === "string" ? body.requirementId.trim() : "";
     if (!requirementId || requirementId.length > 150) {
       return NextResponse.json({ error: "A valid requirement ID is required." }, { status: 400 });
     }
 
-    const userSnapshot = await adminDb.collection("users").doc(decodedToken.uid).get();
+
+    const userSnapshot = await adminDb.collection("users").doc(authenticatedUser.uid).get();
     if (!userSnapshot.exists || userSnapshot.data()?.role !== "tenant") {
       return NextResponse.json({ error: "Only tenant accounts can match saved requirements." }, { status: 403 });
     }
@@ -118,7 +112,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "The saved rental requirement could not be found." }, { status: 404 });
     }
     const requirement = requirementSnapshot.data() as Requirement;
-    if (requirement.tenantId !== decodedToken.uid) {
+    if (requirement.tenantId !== authenticatedUser.uid) {
       return NextResponse.json({ error: "You can only match your own rental requirements." }, { status: 403 });
     }
 
@@ -130,7 +124,7 @@ export async function POST(request: NextRequest) {
 
     for (const propertyDocument of propertiesSnapshot.docs) {
       const property = propertyDocument.data();
-      if (!property.ownerId || property.ownerId === decodedToken.uid) continue;
+      if (!property.ownerId || property.ownerId === authenticatedUser.uid) continue;
       checked += 1;
 
       const result = scoreAndMatch(requirement, property);
@@ -138,7 +132,7 @@ export async function POST(request: NextRequest) {
       matched += 1;
 
       const notificationRef = adminDb.collection("users")
-        .doc(decodedToken.uid)
+        .doc(authenticatedUser.uid)
         .collection("notifications")
         .doc(propertyDocument.id + "_" + requirementId);
 
