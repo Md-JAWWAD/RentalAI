@@ -23,9 +23,9 @@ export async function POST(request: NextRequest) {
     const description = typeof body.description === "string" ? body.description.trim().slice(0, 1200) : "";
     const type = ["Apartment", "House", "Portion"].includes(body.type) ? body.type : "Property";
     const rent = Number(body.rent), beds = Number(body.beds), baths = Number(body.baths), size = Number(body.size);
-    const facilities = Array.isArray(body.facilities) ? body.facilities.filter((x: unknown) => typeof x === "string").map((x: string) => x.trim()).filter(Boolean).slice(0, 15) : [];
+    const facilities = Array.isArray(body.facilities) ? body.facilities.filter((x: unknown) => typeof x === "string").map((x: string) => x.trim().slice(0, 60)).filter(Boolean).slice(0, 15) : [];
 
-    if (!area || !Number.isFinite(rent) || rent <= 0) {
+    if (!area || !Number.isFinite(rent) || rent <= 0 || rent > 100000000 || (Number.isFinite(beds) && (beds < 0 || beds > 30)) || (Number.isFinite(baths) && (baths < 0 || baths > 30)) || (Number.isFinite(size) && (size < 0 || size > 100000))) {
       return NextResponse.json({ error: "Area and a valid rent are required for screening." }, { status: 400 });
     }
 
