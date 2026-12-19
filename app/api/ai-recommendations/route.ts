@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminAuth, getAdminDb } from "../../../lib/firebase-admin";
+import { getAdminDb } from "../../../lib/firebase-admin";
+import { verifyRequestUser } from "../../../lib/api-security";
 
 export const runtime = "nodejs";
 
@@ -24,17 +25,9 @@ const norm = (value: unknown) => String(value || "").trim().toLowerCase();
 
 export async function POST(request: NextRequest) {
   try {
-    const authorization = request.headers.get("authorization") || "";
-    const idToken = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-    if (!idToken) return NextResponse.json({ error: "Please sign in to get recommendations." }, { status: 401 });
-
-    let uid = "";
-    try {
-      const decoded = await getAdminAuth().verifyIdToken(idToken);
-      uid = decoded.uid;
-    } catch {
-      return NextResponse.json({ error: "Your session could not be verified. Please sign in again." }, { status: 401 });
-    }
+    const authenticatedUser = await verifyRequestUser(request);
+    if (!authenticatedUser) return NextResponse.json({ error: "Your session could not be verified. Please sign in again." }, { status: 401 });
+    const uid = authenticatedUser.uid;
 
     const db = getAdminDb();
     const userSnap = await db.collection("users").doc(uid).get();
