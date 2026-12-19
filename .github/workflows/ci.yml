@@ -3,9 +3,11 @@ name: RentalAI CI
 on:
   push:
     branches:
+      - main
       - feature/gemini-ai-search
   pull_request:
     branches:
+      - main
       - feature/gemini-ai-search
 
 jobs:
