@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonObject, verifyRequestUser } from "../../../lib/api-security";
 
 export const runtime = "nodejs";
 
@@ -32,46 +33,15 @@ const emptyFilters: RentalFilters = {
 
 export async function POST(request: NextRequest) {
   try {
-    const authorization = request.headers.get("authorization") || "";
-    const idToken = authorization.startsWith("Bearer ")
-      ? authorization.slice(7)
-      : "";
-
-    if (!idToken) {
-      return NextResponse.json({ error: "Please sign in to use AI search." }, { status: 401 });
+    const authenticatedUser = await verifyRequestUser(request);
+    if (!authenticatedUser) {
+      return NextResponse.json({ error: "Your session could not be verified. Please sign in again." }, { status: 401 });
     }
 
-    const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
-    if (!projectId) {
-      return NextResponse.json({ error: "Firebase project configuration is missing on the server." }, { status: 500 });
+    const body = await readJsonObject(request, 8 * 1024);
+    if (!body) {
+      return NextResponse.json({ error: "The request body is invalid or too large." }, { status: 400 });
     }
-
-    const firebaseApiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
-    if (!firebaseApiKey) {
-      return NextResponse.json({ error: "Firebase API key is missing from the server environment." }, { status: 500 });
-    }
-
-    // Validate Firebase Authentication ID tokens with Firebase Auth's account lookup API.
-    // Google's OAuth tokeninfo endpoint is not the correct verifier for Firebase ID tokens.
-    const tokenResponse = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken }),
-        cache: "no-store",
-      }
-    );
-    if (!tokenResponse.ok) {
-      return NextResponse.json({ error: "Your Firebase session could not be verified. Please sign in again." }, { status: 401 });
-    }
-    const tokenInfo = await tokenResponse.json();
-    const authenticatedUser = tokenInfo.users?.[0];
-    if (!authenticatedUser?.localId || authenticatedUser.disabled === true) {
-      return NextResponse.json({ error: "This account is invalid or disabled. Please sign in again." }, { status: 401 });
-    }
-
-    const body = await request.json();
     const query = typeof body.query === "string" ? body.query.trim().slice(0, 600) : "";
     if (!query) {
       return NextResponse.json({ error: "Please describe the home you are looking for." }, { status: 400 });
