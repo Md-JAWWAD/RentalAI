@@ -24,7 +24,6 @@ export async function POST(request: NextRequest) {
 
     const apiKey = process.env.GROQ_API_KEY;
     if (!apiKey) return NextResponse.json({ error: "Add GROQ_API_KEY to your server environment." }, { status: 503 });
-    const body = await request.json();
     const title = typeof body.title === "string" ? body.title.trim().slice(0, 120) : "";
     const area = typeof body.area === "string" ? body.area.trim().slice(0, 100) : "";
     const rent = Number(body.rent);
