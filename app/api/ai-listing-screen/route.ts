@@ -1,28 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminAuth, getAdminDb } from "../../../lib/firebase-admin";
+import { getAdminDb } from "../../../lib/firebase-admin";
+import { readJsonObject, verifyRequestUser } from "../../../lib/api-security";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
-    const authorization = request.headers.get("authorization") || "";
-    const idToken = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-    if (!idToken) return NextResponse.json({ error: "Please sign in to screen this listing." }, { status: 401 });
+    const authenticatedUser = await verifyRequestUser(request);
+    if (!authenticatedUser) return NextResponse.json({ error: "Your session could not be verified. Please sign in again." }, { status: 401 });
 
-    let uid = "";
-    try {
-      uid = (await getAdminAuth().verifyIdToken(idToken)).uid;
-    } catch {
-      return NextResponse.json({ error: "Your session could not be verified. Please sign in again." }, { status: 401 });
-    }
-
-    const userSnap = await getAdminDb().collection("users").doc(uid).get();
+    const userSnap = await getAdminDb().collection("users").doc(authenticatedUser.uid).get();
     const role = userSnap.data()?.role;
     if (!userSnap.exists || (role !== "landlord" && role !== "admin")) {
       return NextResponse.json({ error: "Only landlord accounts can screen a listing." }, { status: 403 });
     }
 
-    const body = await request.json();
+    const body = await readJsonObject(request, 8 * 1024);
+    if (!body) return NextResponse.json({ error: "The request body is invalid or too large." }, { status: 400 });
+
     const title = typeof body.title === "string" ? body.title.trim().slice(0, 120) : "";
     const area = typeof body.area === "string" ? body.area.trim().slice(0, 100) : "";
     const description = typeof body.description === "string" ? body.description.trim().slice(0, 1200) : "";
