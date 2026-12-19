@@ -104,3 +104,21 @@
   padding: 7px 11px;
   font-weight: 600;
 }
+
+/* AI rental price intelligence */
+.price-intelligence-panel{margin:12px 0 22px;padding:16px;border:1px solid #e4ebe6;border-radius:12px;background:#fbfdfb}
+.price-intelligence-panel .panel-heading{display:flex;justify-content:space-between;margin-bottom:12px}
+.price-intelligence-panel .panel-heading b{font-size:13px}
+.price-intelligence-panel .panel-heading p{font-size:10px;color:#7b887f;margin:4px 0 0}
+.price-analysis-result{margin-top:13px;padding-top:12px;border-top:1px solid #e7ede8}
+.price-analysis-status{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px}
+.price-analysis-status b{color:#28724f}
+.price-analysis-status span{color:#64736a}
+.price-analysis-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:13px 0}
+.price-analysis-grid>div{padding:10px;background:#f0f5f1;border-radius:8px;min-width:0}
+.price-analysis-grid small,.price-analysis-grid b{display:block}
+.price-analysis-grid small{font-size:9px;color:#748078;margin-bottom:5px}
+.price-analysis-grid b{font-size:11px;overflow-wrap:anywhere}
+.price-analysis-result p{font-size:11px;line-height:1.55;color:#536158;margin:9px 0}
+.price-analysis-result .price-disclaimer{display:block;font-size:9px;color:#89948d;line-height:1.5;margin-top:10px}
+@media(max-width:520px){.price-analysis-grid{grid-template-columns:1fr}}
