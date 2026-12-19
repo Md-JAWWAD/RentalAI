@@ -134,7 +134,7 @@ export async function POST(request: NextRequest) {
           body: JSON.stringify({
             model: "openai/gpt-oss-20b",
             messages: [
-              { role: "system", content: "You explain rental recommendations. Use only the supplied listing facts and match reasons. Never invent amenities, neighbourhood facts, landlord behaviour, safety claims or market data. Return a JSON array with one object per supplied property: {propertyId:string, explanation:string}. Keep each explanation to 1-2 short sentences. If the match is partial, say so honestly." },
+              { role: "system", content: "You explain rental recommendations. Use only the supplied listing facts and match reasons. Never invent amenities, neighbourhood facts, landlord behaviour, safety claims or market data. Return a JSON object with a recommendations array; each item must contain propertyId (string) and explanation (string). Keep each explanation to 1-2 short sentences. If the match is partial, say so honestly." },
               { role: "user", content: JSON.stringify(candidates.map(p => ({ propertyId: p.id, title: p.title, area: p.area, rent: p.rent, bedrooms: p.beds, bathrooms: p.baths, sizeSqYd: p.size, propertyType: p.type, facilities: p.facilities, verified: p.verified, landlordRating: p.ownerRating, matchScore: p.score, matchedReasons: p.reasons }))) }
             ],
             response_format: { type: "json_object" },
