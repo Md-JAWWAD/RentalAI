@@ -35,6 +35,20 @@ service cloud.firestore {
       allow read: if signedIn() && (resource.data.tenantId == request.auth.uid || resource.data.ownerId == request.auth.uid || isAdmin());
       allow update: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
     }
+    match /meetingMessages/{messageId} {
+      allow create: if signedIn()
+        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 1000
+        && exists(/databases/$(database)/documents/meetings/$(request.resource.data.meetingId))
+        && (get(/databases/$(database)/documents/meetings/$(request.resource.data.meetingId)).data.tenantId == request.auth.uid
+          || get(/databases/$(database)/documents/meetings/$(request.resource.data.meetingId)).data.ownerId == request.auth.uid)
+        && request.resource.data.tenantId == get(/databases/$(database)/documents/meetings/$(request.resource.data.meetingId)).data.tenantId
+        && request.resource.data.ownerId == get(/databases/$(database)/documents/meetings/$(request.resource.data.meetingId)).data.ownerId;
+      allow read: if signedIn() && (resource.data.tenantId == request.auth.uid || resource.data.ownerId == request.auth.uid || isAdmin());
+      allow update, delete: if false;
+    }
     match /reviews/{id} {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.reviewerId == request.auth.uid;
