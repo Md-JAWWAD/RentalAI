@@ -76,6 +76,9 @@ export default function Page() {
   const [complaints, setComplaints] = useState<any[]>([]);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
+  const [recommendations, setRecommendations] = useState<any[]>([]);
+  const [recommendationsBusy, setRecommendationsBusy] = useState(false);
+  const [recommendationsMessage, setRecommendationsMessage] = useState("");
   const [newListing, setNewListing] = useState({ title: "", area: "", rent: "", beds: "2", baths: "2", size: "120", type: "Apartment", facilities: "", description: "" });
   const [descriptionBusy, setDescriptionBusy] = useState(false);
   const [screeningBusy, setScreeningBusy] = useState(false);
@@ -543,6 +546,28 @@ const updateTransaction = async (id: string) => {
       flash("Could not save requirement: " + e.message);
     }
   };
+  const loadRecommendations = async () => {
+    if (!currentUser) { flash("Please sign in to view personalized recommendations."); return; }
+    setRecommendationsBusy(true);
+    setRecommendationsMessage("");
+    try {
+      const token = await currentUser.getIdToken();
+      const response = await fetch("/api/ai-recommendations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({})
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load recommendations.");
+      setRecommendations(Array.isArray(data.recommendations) ? data.recommendations : []);
+      setRecommendationsMessage(data.message || "");
+    } catch (error: any) {
+      flash(error.message || "Could not load personalized recommendations.");
+    } finally {
+      setRecommendationsBusy(false);
+    }
+  };
+
   const onPayment = async () => {
     if (!currentUser || !bookings.length) { flash("Create a meeting or booking before recording a demo payment."); return; }
     const booking = bookings[0];
@@ -563,6 +588,10 @@ const updateTransaction = async (id: string) => {
   };
   const propertyById = (id: number) => properties.find(p => p.id === id);
   const savedProperties = properties.filter(p => saved.includes(p.id));
+  const recommendedProperties = recommendations.map((recommendation: any) => {
+    const property = properties.find(p => String(p.id) === String(recommendation.id));
+    return property ? { ...property, ...recommendation } : null;
+  }).filter(Boolean);
 
   const submitAuth = async (e: FormEvent) => {
     e.preventDefault(); setAuthError(""); setAuthBusy(true);
@@ -616,7 +645,7 @@ const updateTransaction = async (id: string) => {
 </button><div className="avatar small">{(profile?.name || "U").slice(0,2).toUpperCase()}</div></div></header>
         <div className="content">
           {notice && <div className="toast"><CheckCircle2 size={17}/>{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
-          {selected ? <PropertyDetail property={selected} saved={saved.includes(selected.id)} onSave={() => toggleSave(selected.id)} onBack={() => { setSelected(null); setPriceAnalysis(null); }} onMeeting={() => requestMeeting(selected)} onAnalyzePrice={() => analyzeRentalPrice(selected)} priceAnalysis={priceAnalysis} priceAnalysisBusy={priceAnalysisBusy} /> : screen === "home" ? <HomeScreen properties={properties} saved={saved} onSearch={goSearch} onVoice={startVoice} voiceStatus={voiceStatus} onSelect={setSelected} onSave={toggleSave}/> : screen === "search" ? <SearchScreen properties={filtered} query={queryText} setQuery={setQueryText} location={location} setLocation={setLocation} maxRent={maxRent} setMaxRent={setMaxRent} beds={beds} setBeds={setBeds} type={type} setType={setType} sort={sort} setSort={setSort} saved={saved} onSave={toggleSave} onSelect={setSelected} onVoice={startVoice} voiceStatus={voiceStatus} onSaveRequirement={saveRequirement} onAiSearch={runAiSearch} aiBusy={aiBusy} aiSummary={aiSummary}/> : screen === "landlord" && (profile?.role === "landlord" || profile?.role === "admin") ? <LandlordScreen properties={properties.filter(p => p.ownerId === currentUser.uid)} meetings={meetings.filter(m => m.ownerId === currentUser.uid)} onAdd={() => setShowAdd(true)} onToggle={updateAvailability} onMeeting={updateMeeting}/> : screen === "tenant" ? <TenantScreen notifications={notifications} onMarkNotificationRead={markNotificationRead} bookings={bookings.filter(b => b.tenantId === currentUser.uid)} savedProperties={savedProperties} propertyById={propertyById} onSelect={setSelected} onRemoveSave={toggleSave} review={review} setReview={setReview} rating={rating} setRating={setRating} onReview={onReview} onPayment={onPayment}/> : profile?.role === "admin" ? <AdminScreen properties={properties} setProperties={(updater:any) => { const next = typeof updater === "function" ? updater(properties) : updater; next.forEach((p:any) => { const old = properties.find(x => x.id === p.id); if (old && old.verified !== p.verified) updateDoc(doc(db,"properties",String(p.id)),{verified:p.verified}).catch((e:any)=>flash(e.message)); }); }} complaints={complaints} onComplaint={updateComplaint} transactions={transactions} onRefund={updateTransaction}/> : <div className="panel"><h2>Admin access required</h2><p>This area is available to accounts with the admin role. For the demo, change your user role to <code>admin</code> in the Firebase Console users collection.</p></div>}
+          {selected ? <PropertyDetail property={selected} saved={saved.includes(selected.id)} onSave={() => toggleSave(selected.id)} onBack={() => { setSelected(null); setPriceAnalysis(null); }} onMeeting={() => requestMeeting(selected)} onAnalyzePrice={() => analyzeRentalPrice(selected)} priceAnalysis={priceAnalysis} priceAnalysisBusy={priceAnalysisBusy} /> : screen === "home" ? <HomeScreen properties={properties} saved={saved} onSearch={goSearch} onVoice={startVoice} voiceStatus={voiceStatus} onSelect={setSelected} onSave={toggleSave}/> : screen === "search" ? <SearchScreen properties={filtered} query={queryText} setQuery={setQueryText} location={location} setLocation={setLocation} maxRent={maxRent} setMaxRent={setMaxRent} beds={beds} setBeds={setBeds} type={type} setType={setType} sort={sort} setSort={setSort} saved={saved} onSave={toggleSave} onSelect={setSelected} onVoice={startVoice} voiceStatus={voiceStatus} onSaveRequirement={saveRequirement} onAiSearch={runAiSearch} aiBusy={aiBusy} aiSummary={aiSummary}/> : screen === "landlord" && (profile?.role === "landlord" || profile?.role === "admin") ? <LandlordScreen properties={properties.filter(p => p.ownerId === currentUser.uid)} meetings={meetings.filter(m => m.ownerId === currentUser.uid)} onAdd={() => setShowAdd(true)} onToggle={updateAvailability} onMeeting={updateMeeting}/> : screen === "tenant" ? <TenantScreen notifications={notifications} onMarkNotificationRead={markNotificationRead} recommendations={recommendedProperties} recommendationsBusy={recommendationsBusy} recommendationsMessage={recommendationsMessage} onLoadRecommendations={loadRecommendations} bookings={bookings.filter(b => b.tenantId === currentUser.uid)} savedProperties={savedProperties} propertyById={propertyById} onSelect={setSelected} onRemoveSave={toggleSave} review={review} setReview={setReview} rating={rating} setRating={setRating} onReview={onReview} onPayment={onPayment}/> : profile?.role === "admin" ? <AdminScreen properties={properties} setProperties={(updater:any) => { const next = typeof updater === "function" ? updater(properties) : updater; next.forEach((p:any) => { const old = properties.find(x => x.id === p.id); if (old && old.verified !== p.verified) updateDoc(doc(db,"properties",String(p.id)),{verified:p.verified}).catch((e:any)=>flash(e.message)); }); }} complaints={complaints} onComplaint={updateComplaint} transactions={transactions} onRefund={updateTransaction}/> : <div className="panel"><h2>Admin access required</h2><p>This area is available to accounts with the admin role. For the demo, change your user role to <code>admin</code> in the Firebase Console users collection.</p></div>}
         </div>
       </section>
       {showAdd && <div className="modal-backdrop" onClick={() => setShowAdd(false)}><div className="modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><h2>Add a property</h2><p>Create a listing saved to Firebase Firestore.</p></div><button className="icon-button" onClick={() => setShowAdd(false)}><X/></button></div><form className="form-grid" onSubmit={createListing}>
@@ -744,10 +773,14 @@ function LandlordScreen({properties,meetings,onAdd,onToggle,onMeeting}:any) {
     <div className="panel"><div className="panel-heading"><div><h2>Meeting requests</h2><p>Review and update tenant meeting requests.</p></div></div><div className="meeting-list">{meetings.map((m:any)=><div className="meeting-row" key={m.id}><div className="meeting-icon"><CalendarDays/></div><div className="meeting-info"><b>{m.property}</b><small>{m.tenant} · {m.date}</small></div><span className={`status ${m.status==="Confirmed"?"green":"amber"}`}>{m.status}</span><div className="meeting-actions"><button className="btn btn-light btn-sm" onClick={()=>onMeeting(m.id,"Confirmed")}><Check size={14}/> Confirm</button><button className="btn btn-light btn-sm" onClick={()=>onMeeting(m.id,"Declined")}><X size={14}/> Decline</button></div></div>)}</div></div>
   </>;
 }
-function TenantScreen({notifications,onMarkNotificationRead,bookings,savedProperties,propertyById,onSelect,onRemoveSave,review,setReview,rating,setRating,onReview,onPayment}:any) {
+function TenantScreen({notifications,onMarkNotificationRead,recommendations,recommendationsBusy,recommendationsMessage,onLoadRecommendations,bookings,savedProperties,propertyById,onSelect,onRemoveSave,review,setReview,rating,setRating,onReview,onPayment}:any) {
   return <>
     <SectionHeading eyebrow="TENANT WORKSPACE" title="Your rental journey" description="Track saved homes, meeting requests, bookings and feedback."/>
     <div className="metric-grid"><Metric icon={<Heart/>} label="Saved homes" value={savedProperties.length}/><Metric icon={<CalendarDays/>} label="Bookings" value={bookings.length}/><Metric icon={<Wallet/>} label="Demo payments" value="PKR 2,500"/><Metric icon={<Star/>} label="Reviews submitted" value="0"/></div>
+    <div className="panel"><div className="panel-heading"><div><h2>Recommended for you</h2><p>AI ranks available homes using your saved requirements and shortlisted properties.</p></div><button className="btn btn-primary btn-sm" onClick={onLoadRecommendations} disabled={recommendationsBusy}><Sparkles size={14}/>{recommendationsBusy ? "Finding matches..." : "Refresh recommendations"}</button></div>
+      {recommendationsMessage && <p className="muted">{recommendationsMessage}</p>}
+      {recommendations.length ? <div className="property-grid">{recommendations.map((p:any)=><article className="property-card" key={p.id}><div className="property-image" style={{backgroundImage:`url("${p.image}")`}}><span className="match-tag"><Sparkles size={12}/>{p.score}% match</span></div><div className="property-body"><div className="property-area"><MapPin size={13}/>{p.area}, {p.city}</div><h3>{p.title}</h3><div className="property-specs"><span><BedDouble size={15}/>{p.beds} beds</span><span><Bath size={15}/>{p.baths} baths</span><span><Ruler size={15}/>{p.size} sq yd</span></div><p>{p.explanation}</p><small className="muted">{(p.reasons || []).join(" · ")}</small><div className="card-footer"><b>{money(p.rent)} / month</b><button className="btn btn-outline btn-sm" onClick={()=>onSelect(propertyById(Number(p.id)) || p)}>View details <ArrowRight size={14}/></button></div></div></article>)}</div> : <div className="empty-inline">No recommendations loaded yet. Select Refresh recommendations to generate your shortlist.</div>}
+    </div>
     <div className="panel"><div className="panel-heading"><div><h2>New homes matching your requirements</h2><p>RentalAI checks new listings against the requirements you have saved.</p></div><span className="soft-tag">{notifications.filter((n:any)=>!n.read).length} unread</span></div>
       {notifications.length ? notifications.slice().sort((a:any,b:any)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0)).map((n:any)=><div className="saved-row" key={n.id}><div className="booking-icon"><Bell/></div><div><b>{n.propertyTitle}</b><small>{n.area} · {money(n.rent)} · {n.matchScore}% requirement match</small><small>{n.message}</small><button className="text-link" onClick={()=>{const p=propertyById(n.propertyId);if(p)onSelect(p);onMarkNotificationRead(n.id);}}>View matching property</button></div>{!n.read&&<button className="btn btn-light btn-sm" onClick={()=>onMarkNotificationRead(n.id)}>Mark read</button>}</div>):<div className="empty-inline">No new matching properties yet. Save your requirements from Property Search to receive alerts.</div>}
     </div>
