@@ -21,7 +21,8 @@ export async function POST(request: NextRequest) {
     const title = typeof body.title === "string" ? body.title.trim().slice(0, 120) : "";
     const area = typeof body.area === "string" ? body.area.trim().slice(0, 100) : "";
     const description = typeof body.description === "string" ? body.description.trim().slice(0, 1200) : "";
-    const type = ["Apartment", "House", "Portion"].includes(body.type) ? body.type : "Property";
+    const requestedType = typeof body.type === "string" ? body.type : "";
+    const type = ["Apartment", "House", "Portion"].includes(requestedType) ? requestedType : "Property";
     const rent = Number(body.rent), beds = Number(body.beds), baths = Number(body.baths), size = Number(body.size);
     const facilities = Array.isArray(body.facilities) ? body.facilities.filter((x: unknown) => typeof x === "string").map((x: string) => x.trim().slice(0, 60)).filter(Boolean).slice(0, 15) : [];
 
