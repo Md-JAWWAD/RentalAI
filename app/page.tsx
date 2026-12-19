@@ -84,7 +84,7 @@ export default function Page() {
   const [screeningBusy, setScreeningBusy] = useState(false);
   const [priceAnalysisBusy, setPriceAnalysisBusy] = useState(false);
   const [priceAnalysis, setPriceAnalysis] = useState<any>(null);
-  const [listingScreen, setListingScreen] = useState<{riskLevel:string;summary:string;flags:string[];duplicate:boolean;priceOutlier:boolean}|null>(null);
+  const [listingScreen, setListingScreen] = useState<{riskLevel:string;summary:string;flags:string[];duplicate:boolean;priceOutlier:boolean;qualityScore:number;qualityIssues:string[]}|null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [review, setReview] = useState("");
   const [rating, setRating] = useState("5");
@@ -362,7 +362,7 @@ export default function Page() {
       if (duplicate) flags.unshift("Possible duplicate: same landlord, area, bedroom count and rent already exist.");
       if (priceOutlier) flags.unshift(`Rent is more than 2x or less than half the median of ${comparable.length} similar local listings.`);
       const riskLevel = duplicate || priceOutlier ? "medium" : data.riskLevel;
-      setListingScreen({riskLevel,summary:data.summary || "Screening completed.",flags:flags.slice(0,5),duplicate,priceOutlier});
+      setListingScreen({riskLevel,summary:data.summary || "Screening completed.",flags:flags.slice(0,5),duplicate,priceOutlier,qualityScore:Number(data.qualityScore) || 0,qualityIssues:Array.isArray(data.qualityIssues)?data.qualityIssues:[]});
       flash(flags.length ? "Screening found items for review. You can still publish." : "No obvious listing consistency issues detected.");
     } catch (error:any) {
       flash(error.message || "Could not screen this listing.");
@@ -663,7 +663,7 @@ const updateTransaction = async (id: string) => {
         <label className="full">Description<textarea rows={3} value={newListing.description} onChange={e => setNewListing({...newListing,description:e.target.value})} placeholder="Describe only confirmed property details."/></label>
         <div className="full"><button type="button" className="btn btn-outline" disabled={descriptionBusy} onClick={generateListingDescription}><Sparkles size={15}/>{descriptionBusy ? "Generating..." : "Generate description with AI"}</button><p className="muted">AI uses the details entered above. Review and edit the draft before publishing.</p></div>
         <div className="full"><button type="button" className="btn btn-light" disabled={screeningBusy} onClick={runListingScreen}><ShieldCheck size={15}/>{screeningBusy ? "Checking listing..." : "Run AI & duplicate safety checks"}</button><p className="muted">Checks internal consistency, possible duplicates and unusual rent compared with similar listings in your saved dataset.</p>
-        {listingScreen && <div className="listing-screen-result"><b>Screening: {listingScreen.riskLevel.toUpperCase()} REVIEW LEVEL</b><p>{listingScreen.summary}</p>{listingScreen.flags.length ? <ul>{listingScreen.flags.map((flag,i)=><li key={i}>{flag}</li>)}</ul>:<p>No obvious issues detected. This is not proof that a listing is genuine.</p>}</div>}</div>
+        {listingScreen && <div className="listing-screen-result"><b>Listing quality score: {listingScreen.qualityScore}/100</b><p>{listingScreen.qualityIssues.length ? "Completeness improvements:" : "The listing passed the basic completeness checks."}</p>{listingScreen.qualityIssues.length > 0 && <ul>{listingScreen.qualityIssues.map((issue,i)=><li key={i}>{issue}</li>)}</ul>}<b>Consistency review: {listingScreen.riskLevel.toUpperCase()} RISK INDICATOR</b><p>{listingScreen.summary}</p>{listingScreen.flags.length ? <ul>{listingScreen.flags.map((flag,i)=><li key={i}>{flag}</li>)}</ul>:<p>No clear internal contradictions detected. This is not proof that a listing is genuine.</p>}<small>Screening is advisory only. Please review all details before publishing.</small></div>}</div>
         <div className="full form-note"><AlertTriangle size={15}/> Demo listing. Verification and real media uploads are not connected yet.</div>
         <div className="full modal-actions"><button type="button" className="btn btn-light" onClick={() => setShowAdd(false)}>Cancel</button><button className="btn btn-primary" type="submit"><Plus size={16}/> Publish listing</button></div>
       </form></div></div>}
