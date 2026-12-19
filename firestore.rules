@@ -1,77 +1,265 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
-    function userDoc() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
-    function isAdmin() { return signedIn() && userDoc().role == "admin"; }
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function userDoc() {
+      return get(userPath(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(userPath(request.auth.uid))
+        && userDoc().role == "admin";
+    }
+
+    function meetingPath(meetingId) {
+      return /databases/$(database)/documents/meetings/$(meetingId);
+    }
+
+    function isMeetingParticipant(meetingId) {
+      return exists(meetingPath(meetingId))
+        && (
+          get(meetingPath(meetingId)).data.tenantId == request.auth.uid
+          || get(meetingPath(meetingId)).data.ownerId == request.auth.uid
+        );
+    }
 
     match /users/{uid} {
-      allow create: if signedIn() && request.auth.uid == uid && request.resource.data.role in ["tenant", "landlord"];
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role in ["tenant", "landlord"]
+        && request.resource.data.uid == uid
+        && request.resource.data.savedPropertyIds is list;
+
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow update: if signedIn() && request.auth.uid == uid && request.resource.data.role == resource.data.role;
+
+      // A user may update saved listings only. Role, email and identity fields
+      // remain controlled by the account/admin environment.
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(["savedPropertyIds"]);
+
       allow delete: if isAdmin();
 
       match /notifications/{notificationId} {
-        allow read, create, update, delete: if signedIn() && request.auth.uid == uid;
+        // Notifications are created by trusted server-side Admin SDK workflows.
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["read"])
+          && request.resource.data.read is bool;
+        allow create, delete: if false;
       }
     }
+
     match /properties/{id} {
       allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid && (userDoc().role == "landlord" || isAdmin());
-      allow update: if isAdmin() || (signedIn() && resource.data.ownerId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["available", "updatedAt"]));
-      allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && userDoc().role in ["landlord", "admin"]
+        && request.resource.data.verified == false
+        && request.resource.data.available == true
+        && request.resource.data.rent is number
+        && request.resource.data.rent > 0
+        && request.resource.data.title is string
+        && request.resource.data.area is string;
+
+      // Landlords can change availability only. Moderation decisions are
+      // reserved for administrators and cannot be overwritten by owners.
+      allow update: if isAdmin()
+        || (
+          signedIn()
+          && resource.data.ownerId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(["available", "updatedAt"])
+          && request.resource.data.available is bool
+        );
+
+      allow delete: if signedIn()
+        && (resource.data.ownerId == request.auth.uid || isAdmin());
     }
+
     match /requirements/{id} {
-      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid;
-      allow read, update, delete: if signedIn() && (resource.data.tenantId == request.auth.uid || isAdmin());
+      allow create: if signedIn()
+        && request.resource.data.tenantId == request.auth.uid
+        && userDoc().role == "tenant"
+        && request.resource.data.city is string
+        && request.resource.data.area is string
+        && request.resource.data.maxRent is number
+        && request.resource.data.bedrooms is number;
+
+      allow read, update, delete: if signedIn()
+        && (resource.data.tenantId == request.auth.uid || isAdmin());
+
+      // Tenants should not be able to transfer ownership of an existing
+      // requirement or change its creation identity.
+      allow update: if signedIn()
+        && resource.data.tenantId == request.auth.uid
+        && request.resource.data.tenantId == resource.data.tenantId
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(["city", "area", "minRent", "maxRent", "bedrooms",
+                    "bathrooms", "minSize", "maxSize", "propertyType",
+                    "facilities", "keyword"]);
     }
+
     match /meetings/{id} {
       allow create: if signedIn()
         && request.resource.data.tenantId == request.auth.uid
-        && request.resource.data.status == "requested";
-      allow read: if signedIn() && (resource.data.tenantId == request.auth.uid || resource.data.ownerId == request.auth.uid || isAdmin());
-      allow update: if signedIn()
-        && (isAdmin() || (resource.data.ownerId == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "updatedAt"])
-          && request.resource.data.status in ["confirmed", "declined"]));
+        && request.resource.data.status == "requested"
+        && request.resource.data.ownerId is string
+        && request.resource.data.ownerId != request.auth.uid
+        && exists(/databases/$(database)/documents/properties/$(string(request.resource.data.propertyId)))
+        && get(/databases/$(database)/documents/properties/$(string(request.resource.data.propertyId))).data.ownerId
+          == request.resource.data.ownerId;
+
+      allow read: if signedIn()
+        && (resource.data.tenantId == request.auth.uid
+          || resource.data.ownerId == request.auth.uid
+          || isAdmin());
+
+      allow update: if isAdmin()
+        || (
+          signedIn()
+          && resource.data.ownerId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(["status", "updatedAt"])
+          && request.resource.data.status in ["confirmed", "declined"]
+        );
+
+      allow delete: if isAdmin();
     }
+
     match /bookings/{id} {
-      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid;
-      allow read: if signedIn() && (resource.data.tenantId == request.auth.uid || resource.data.ownerId == request.auth.uid || isAdmin());
-      allow update: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if signedIn()
+        && request.resource.data.tenantId == request.auth.uid
+        && request.resource.data.meetingId is string
+        && exists(meetingPath(request.resource.data.meetingId))
+        && get(meetingPath(request.resource.data.meetingId)).data.tenantId == request.auth.uid
+        && get(meetingPath(request.resource.data.meetingId)).data.ownerId == request.resource.data.ownerId
+        && get(meetingPath(request.resource.data.meetingId)).data.propertyId == request.resource.data.propertyId
+        && request.resource.data.status == "Meeting requested";
+
+      allow read: if signedIn()
+        && (resource.data.tenantId == request.auth.uid
+          || resource.data.ownerId == request.auth.uid
+          || isAdmin());
+
+      allow update: if isAdmin()
+        || (
+          signedIn()
+          && resource.data.ownerId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(["status", "updatedAt"])
+          && request.resource.data.status in ["Confirmed", "Declined"]
+        );
+
+      allow delete: if isAdmin();
     }
+
     match /meetingMessages/{messageId} {
       allow create: if signedIn()
         && request.resource.data.senderId == request.auth.uid
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 1000
-        && exists(/databases/$(database)/documents/meetings/$(request.resource.data.meetingId))
-        && (get(/databases/$(database)/documents/meetings/$(request.resource.data.meetingId)).data.tenantId == request.auth.uid
-          || get(/databases/$(database)/documents/meetings/$(request.resource.data.meetingId)).data.ownerId == request.auth.uid)
-        && request.resource.data.tenantId == get(/databases/$(database)/documents/meetings/$(request.resource.data.meetingId)).data.tenantId
-        && request.resource.data.ownerId == get(/databases/$(database)/documents/meetings/$(request.resource.data.meetingId)).data.ownerId;
-      allow read: if signedIn() && (resource.data.tenantId == request.auth.uid || resource.data.ownerId == request.auth.uid || isAdmin());
+        && request.resource.data.meetingId is string
+        && isMeetingParticipant(request.resource.data.meetingId)
+        && request.resource.data.tenantId
+          == get(meetingPath(request.resource.data.meetingId)).data.tenantId
+        && request.resource.data.ownerId
+          == get(meetingPath(request.resource.data.meetingId)).data.ownerId;
+
+      allow read: if signedIn()
+        && (resource.data.tenantId == request.auth.uid
+          || resource.data.ownerId == request.auth.uid
+          || isAdmin());
+
       allow update, delete: if false;
     }
+
     match /reviews/{id} {
       allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.reviewerId == request.auth.uid;
+
+      allow create: if signedIn()
+        && request.resource.data.reviewerId == request.auth.uid
+        && request.resource.data.rating is number
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.comment is string
+        && request.resource.data.comment.size() <= 2000
+        && request.resource.data.status == "pending_moderation";
+
       allow update, delete: if isAdmin();
     }
+
     match /payments/{id} {
-      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid;
-      allow read: if signedIn() && (resource.data.tenantId == request.auth.uid || isAdmin());
-      allow update: if isAdmin() || (signedIn() && resource.data.tenantId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "updatedAt"]) && request.resource.data.status == "Refund requested");
+      allow create: if signedIn()
+        && request.resource.data.tenantId == request.auth.uid
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.currency == "PKR"
+        && request.resource.data.status == "created"
+        && request.resource.data.providerReference == "DEMO-NOT-CHARGED"
+        && request.resource.data.bookingId is string
+        && exists(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId))
+        && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.tenantId
+          == request.auth.uid;
+
+      allow read: if signedIn()
+        && (resource.data.tenantId == request.auth.uid || isAdmin());
+
+      // Only an admin can finalize a demo refund. A tenant may request one,
+      // but cannot mark a payment as refunded or alter its amount.
+      allow update: if isAdmin()
+        || (
+          signedIn()
+          && resource.data.tenantId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(["status", "updatedAt"])
+          && request.resource.data.status == "Refund requested"
+        );
+
+      allow delete: if isAdmin();
     }
+
     match /refunds/{id} {
-      allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid;
-      allow read: if signedIn() && (resource.data.tenantId == request.auth.uid || isAdmin());
-      allow update: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.paymentId is string
+        && request.resource.data.tenantId is string
+        && request.resource.data.amount is number
+        && request.resource.data.status == "completed"
+        && request.resource.data.processedBy == request.auth.uid
+        && exists(/databases/$(database)/documents/payments/$(request.resource.data.paymentId))
+        && get(/databases/$(database)/documents/payments/$(request.resource.data.paymentId)).data.tenantId
+          == request.resource.data.tenantId;
+
+      allow read: if signedIn()
+        && (resource.data.tenantId == request.auth.uid || isAdmin());
+
+      allow update, delete: if false;
     }
+
     match /complaints/{id} {
-      allow read, update: if isAdmin();
-      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      allow read: if isAdmin();
+
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid;
+
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(["status", "updatedAt"])
+        && request.resource.data.status in ["Open", "Under review", "Resolved"];
+
+      allow delete: if isAdmin();
     }
   }
 }
