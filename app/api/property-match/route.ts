@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { FieldValue, getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
+import { FieldValue, getAdminDb } from "@/lib/firebase-admin";
+import { readJsonObject, verifyRequestUser } from "@/lib/api-security";
 
 export const runtime = "nodejs";
 
@@ -28,26 +29,14 @@ function text(value: unknown): string {
 
 export async function POST(request: NextRequest) {
   try {
-    const authorization = request.headers.get("authorization") || "";
-    const idToken = authorization.startsWith("Bearer ")
-      ? authorization.slice(7)
-      : "";
-
-    if (!idToken) {
-      return NextResponse.json({ error: "Please sign in to publish a property." }, { status: 401 });
-    }
-
-    const adminAuth = getAdminAuth();
-    const adminDb = getAdminDb();
-
-    let decodedToken;
-    try {
-      decodedToken = await adminAuth.verifyIdToken(idToken);
-    } catch {
+    const authenticatedUser = await verifyRequestUser(request);
+    if (!authenticatedUser) {
       return NextResponse.json({ error: "Your session could not be verified. Please sign in again." }, { status: 401 });
     }
 
-    const body = await request.json().catch(() => ({}));
+    const adminDb = getAdminDb();
+    const body = await readJsonObject(request, 4 * 1024);
+    if (!body) return NextResponse.json({ error: "The request body is invalid or too large." }, { status: 400 });
     const propertyId = typeof body.propertyId === "string"
       ? body.propertyId.trim()
       : typeof body.propertyId === "number"
@@ -58,7 +47,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "A valid property ID is required." }, { status: 400 });
     }
 
-    const userSnapshot = await adminDb.collection("users").doc(decodedToken.uid).get();
+    const userSnapshot = await adminDb.collection("users").doc(authenticatedUser.uid).get();
     const role = userSnapshot.data()?.role;
     if (!userSnapshot.exists || !["landlord", "admin"].includes(role)) {
       return NextResponse.json({ error: "Only landlords can run property matching." }, { status: 403 });
@@ -71,7 +60,7 @@ export async function POST(request: NextRequest) {
     }
 
     const property = propertySnapshot.data()!;
-    if (property.ownerId !== decodedToken.uid && role !== "admin") {
+    if (property.ownerId !== authenticatedUser.uid && role !== "admin") {
       return NextResponse.json({ error: "You can only run matching for your own property." }, { status: 403 });
     }
     if (property.available !== true) {
@@ -92,7 +81,7 @@ export async function POST(request: NextRequest) {
     for (const requirementDocument of requirementsSnapshot.docs) {
       const requirement = requirementDocument.data() as RentalRequirement;
       const tenantId = requirement.tenantId;
-      if (!tenantId || tenantId === decodedToken.uid) continue;
+      if (!tenantId || tenantId === authenticatedUser.uid) continue;
 
       const requirementTime = timestampMillis(requirement.createdAt);
       if (requirementTime && propertyTime <= requirementTime) continue;
