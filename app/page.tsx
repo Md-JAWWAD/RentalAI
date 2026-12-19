@@ -15,7 +15,7 @@ import {
 } from "firebase/auth";
 import {
   addDoc, arrayRemove, arrayUnion, collection, doc, getDoc,
-  onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch
+  onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, limit
 } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
 
@@ -122,7 +122,7 @@ export default function Page() {
     if (!currentUser || !profile) return;
     const uid = currentUser.uid;
     const unsubs: (() => void)[] = [];
-    unsubs.push(onSnapshot(collection(db, "properties"), async snap => {
+    unsubs.push(onSnapshot(query(collection(db, "properties"), limit(200)), async snap => {
       if (snap.empty) {
         // Seed the demo listings once so the first login has something to explore.
         for (const p of initialProperties) {
@@ -137,23 +137,23 @@ export default function Page() {
       setSaved((data?.savedPropertyIds || []).map((x: any) => Number(x)));
       if (data) setProfile(data);
     }, err => flashError(err.message)));
-    unsubs.push(onSnapshot(query(collection(db, "bookings"), where("tenantId", "==", uid)), snap => {
+    unsubs.push(onSnapshot(query(collection(db, "bookings"), where("tenantId", "==", uid), limit(100)), snap => {
       setBookings(prev => mergeById(prev, snap.docs.map(d => ({ ...d.data(), id: Number(d.id) } as Booking))));
     }, err => flashError(err.message)));
-    unsubs.push(onSnapshot(query(collection(db, "bookings"), where("ownerId", "==", uid)), snap => {
+    unsubs.push(onSnapshot(query(collection(db, "bookings"), where("ownerId", "==", uid), limit(100)), snap => {
       setBookings(prev => mergeById(prev, snap.docs.map(d => ({ ...d.data(), id: Number(d.id) } as Booking))));
     }, err => flashError(err.message)));
-    unsubs.push(onSnapshot(query(collection(db, "meetings"), where("tenantId", "==", uid)), snap => {
+    unsubs.push(onSnapshot(query(collection(db, "meetings"), where("tenantId", "==", uid), limit(100)), snap => {
       setMeetings(prev => mergeById(prev, snap.docs.map(d => ({ ...d.data(), id: Number(d.id), property: d.data().propertyTitle, tenant: d.data().tenantName, date: d.data().scheduledAt, status: titleCase(d.data().status) }))));
     }, err => flashError(err.message)));
-    unsubs.push(onSnapshot(query(collection(db, "meetings"), where("ownerId", "==", uid)), snap => {
+    unsubs.push(onSnapshot(query(collection(db, "meetings"), where("ownerId", "==", uid), limit(100)), snap => {
       setMeetings(prev => mergeById(prev, snap.docs.map(d => ({ ...d.data(), id: Number(d.id), property: d.data().propertyTitle, tenant: d.data().tenantName, date: d.data().scheduledAt, status: titleCase(d.data().status) }))));
     }, err => flashError(err.message)));
     const applyMessages = (snap:any) => setMeetingMessages(prev => mergeById(prev, snap.docs.map((d:any)=>({ ...d.data(), id:d.id }))));
-    unsubs.push(onSnapshot(query(collection(db, "meetingMessages"), where("tenantId", "==", uid)), applyMessages, err => flashError(err.message)));
-    unsubs.push(onSnapshot(query(collection(db, "meetingMessages"), where("ownerId", "==", uid)), applyMessages, err => flashError(err.message)));
+    unsubs.push(onSnapshot(query(collection(db, "meetingMessages"), where("tenantId", "==", uid), limit(100)), applyMessages, err => flashError(err.message)));
+    unsubs.push(onSnapshot(query(collection(db, "meetingMessages"), where("ownerId", "==", uid), limit(100)), applyMessages, err => flashError(err.message)));
     unsubs.push(onSnapshot(
-  collection(db, "users", uid, "notifications"),
+  query(collection(db, "users", uid, "notifications"), limit(100)),
   snap => {
     console.log("NOTIFICATIONS RECEIVED:", snap.size);
     console.log("NOTIFICATION DATA:", snap.docs.map(d => ({
@@ -172,10 +172,10 @@ export default function Page() {
   }
 ));
     if (profile.role === "admin") {
-      unsubs.push(onSnapshot(collection(db, "complaints"), snap => setComplaints(snap.docs.map(d => ({ ...d.data(), id: Number(d.id) || d.id }))), err => flashError(err.message)));
-      unsubs.push(onSnapshot(collection(db, "payments"), snap => setTransactions(snap.docs.map(d => ({ ...d.data(), id: d.id, user: d.data().tenantEmail || "Tenant", status: titleCase(d.data().status) }))), err => flashError(err.message)));
+      unsubs.push(onSnapshot(query(collection(db, "complaints"), limit(200)), snap => setComplaints(snap.docs.map(d => ({ ...d.data(), id: Number(d.id) || d.id }))), err => flashError(err.message)));
+      unsubs.push(onSnapshot(query(collection(db, "payments"), limit(200)), snap => setTransactions(snap.docs.map(d => ({ ...d.data(), id: d.id, user: d.data().tenantEmail || "Tenant", status: titleCase(d.data().status) }))), err => flashError(err.message)));
     } else {
-      unsubs.push(onSnapshot(query(collection(db, "payments"), where("tenantId", "==", uid)), snap => setTransactions(snap.docs.map(d => ({ ...d.data(), id: d.id, user: currentUser.email || "You", status: titleCase(d.data().status) }))), err => flashError(err.message)));
+      unsubs.push(onSnapshot(query(collection(db, "payments"), where("tenantId", "==", uid), limit(100)), snap => setTransactions(snap.docs.map(d => ({ ...d.data(), id: d.id, user: currentUser.email || "You", status: titleCase(d.data().status) }))), err => flashError(err.message)));
     }
     return () => unsubs.forEach(fn => fn());
   // profile role and uid define the listeners; profile updates include saved IDs too.
