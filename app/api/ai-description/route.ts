@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
     const baths = Number(body.baths);
     const size = Number(body.size);
     const type = ["Apartment", "House", "Portion"].includes(body.type) ? body.type : "Property";
-    const facilities = Array.isArray(body.facilities) ? body.facilities.filter((x: unknown) => typeof x === "string").slice(0, 12) : [];
+    const facilities = Array.isArray(body.facilities) ? body.facilities.filter((x: unknown) => typeof x === "string").map((x: string) => x.trim().slice(0, 60)).filter(Boolean).slice(0, 12) : [];
     const facts = [
       title ? "Existing title: " + title : "",
       area ? "Area: " + area : "",
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
       "Property type: " + type,
       facilities.length ? "Confirmed facilities: " + facilities.join(", ") : ""
     ].filter(Boolean);
-    if (!area || !Number.isFinite(rent) || rent <= 0) {
+    if (!area || !Number.isFinite(rent) || rent <= 0 || rent > 100000000 || (Number.isFinite(beds) && (beds < 0 || beds > 30)) || (Number.isFinite(baths) && (baths < 0 || baths > 30)) || (Number.isFinite(size) && (size < 0 || size > 100000))) {
       return NextResponse.json({ error: "Enter at least the property area and a valid monthly rent first." }, { status: 400 });
     }
 
