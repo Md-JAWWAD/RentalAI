@@ -767,8 +767,6 @@ function PropertyDetail({property:p,saved,onSave,onBack,onMeeting,onAnalyzePrice
   </div>;
 }
 function LandlordScreen({properties,meetings,bookings,onAdd,onToggle,onMeeting}:any) {
-  return <>
-    <SectionHeading eyebrow="LANDLORD WORKSPACE" title="Manage your properties" description="Publish listings, manage availability and respond to tenant meeting requests." action={<button className="btn btn-primary" onClick={onAdd}><Plus size={16}/> Add property</button>}/>
   const availableProperties = properties.filter((p:any)=>p.available);
   const unavailableProperties = properties.length - availableProperties.length;
   const monthlyAskingRent = availableProperties.reduce((sum:number,p:any)=>sum+(Number(p.rent)||0),0);
@@ -781,6 +779,8 @@ function LandlordScreen({properties,meetings,bookings,onAdd,onToggle,onMeeting}:
     confirmedCount: meetings.filter((m:any)=>String(m.propertyId)===String(p.id) && String(m.status).toLowerCase()==="confirmed").length,
     bookingCount: bookings.filter((b:any)=>String(b.propertyId)===String(p.id)).length
   })).sort((a:any,b:any)=>b.meetingCount-a.meetingCount || b.bookingCount-a.bookingCount);
+  return <>
+    <SectionHeading eyebrow="LANDLORD WORKSPACE" title="Manage your properties" description="Publish listings, manage availability and respond to tenant meeting requests." action={<button className="btn btn-primary" onClick={onAdd}><Plus size={16}/> Add property</button>}/>
     <div className="metric-grid"><Metric icon={<Building2/>} label="Total listings" value={properties.length}/><Metric icon={<CheckCircle2/>} label="Available listings" value={availableProperties.length}/><Metric icon={<CalendarDays/>} label="Viewing requests" value={meetings.length}/><Metric icon={<Wallet/>} label="Monthly asking rent" value={money(monthlyAskingRent)}/></div>
     <div className="metric-grid"><Metric icon={<CheckCircle2/>} label="Confirmed viewings" value={confirmedMeetings}/><Metric icon={<Clock/>} label="Pending requests" value={pendingMeetings}/><Metric icon={<X/>} label="Declined requests" value={declinedMeetings}/><Metric icon={<Building2/>} label="Unavailable listings" value={unavailableProperties}/></div>
     <div className="panel"><div className="panel-heading"><div><h2>My listings</h2><p>Availability changes are saved to your Firebase database.</p></div><span className="soft-tag">Firebase connected</span></div>
