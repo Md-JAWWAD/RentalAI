@@ -18,7 +18,8 @@ service cloud.firestore {
     match /properties/{id} {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid && (userDoc().role == "landlord" || isAdmin());
-      allow update, delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow update: if isAdmin() || (signedIn() && resource.data.ownerId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["available", "updatedAt"]));
+      allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
     }
     match /requirements/{id} {
       allow create: if signedIn() && request.resource.data.tenantId == request.auth.uid;
