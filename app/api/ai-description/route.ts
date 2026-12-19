@@ -30,7 +30,8 @@ export async function POST(request: NextRequest) {
     const beds = Number(body.beds);
     const baths = Number(body.baths);
     const size = Number(body.size);
-    const type = ["Apartment", "House", "Portion"].includes(body.type) ? body.type : "Property";
+    const requestedType = typeof body.type === "string" ? body.type : "";
+    const type = ["Apartment", "House", "Portion"].includes(requestedType) ? requestedType : "Property";
     const facilities = Array.isArray(body.facilities) ? body.facilities.filter((x: unknown) => typeof x === "string").map((x: string) => x.trim().slice(0, 60)).filter(Boolean).slice(0, 12) : [];
     const facts = [
       title ? "Existing title: " + title : "",
